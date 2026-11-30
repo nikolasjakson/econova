@@ -37,7 +37,7 @@
       prompt: "Uang yang tersedia Rp180.000. Ongkos pulang Rp30.000 dan makan sekolah tiga hari belum disiapkan. Teman menawarkan aksesori Rp90.000.",
       choices: [
         { label: "Amankan ongkos dan makan dahulu, lalu hitung sisa", result: "Kewajiban dan kebutuhan dekat diprioritaskan. Setelah jumlahnya jelas, kamu dapat menilai apakah masih ada ruang untuk keinginan.", safe: true },
-        { label: "Beli aksesori karena stoknya terbatas", result: "Tekanan waktu dapat membuat kebutuhan penting terabaikan. Periksa sisa uang dan konsekuensi terlebih dahulu.", safe: false },
+        { label: "Beli aksesori karena stoknya terbatas", result: "Tekanan waktu dapat membuat kebutuhan penting terabaikan. Periksa sisa uang dan konsekuensi lebih dulu.", safe: false },
         { label: "Gunakan seluruh uang untuk belanja lalu pinjam jika perlu", result: "Pinjaman menambah kewajiban dan belum tentu tersedia. Buat rencana berdasarkan kemampuan yang ada.", safe: false }
       ]
     },
@@ -47,7 +47,7 @@
       choices: [
         { label: "Cari estimasi biaya, cek pilihan perbaikan, dan sesuaikan anggaran", result: "Mengumpulkan informasi dan membandingkan pilihan membantu menghindari keputusan tergesa-gesa. Gunakan cadangan sesuai kebutuhan dan kemampuan.", safe: true },
         { label: "Langsung ambil pinjaman tanpa memeriksa biaya", result: "Biaya, tenggat, dan kemampuan membayar dapat berbeda. Pahami kewajiban dan bandingkan pilihan sebelum menyetujui pinjaman.", safe: false },
-        { label: "Abaikan perbaikan dan gunakan uang kebutuhan pokok untuk hal lain", result: "Menunda bisa berdampak pada perjalanan dan keselamatan. Tinjau urgensi, opsi bantuan, dan biaya terlebih dahulu.", safe: false }
+        { label: "Abaikan perbaikan dan gunakan uang kebutuhan pokok untuk hal lain", result: "Menunda bisa berdampak pada perjalanan dan keselamatan. Tinjau urgensi, opsi bantuan, dan biaya lebih dulu.", safe: false }
       ]
     },
     {
@@ -64,7 +64,7 @@
       prompt: "Sebuah pesan menawarkan hadiah besar dan meminta OTP dalam waktu lima menit melalui tautan yang dikirim.",
       choices: [
         { label: "Jangan bagikan OTP; hentikan komunikasi dan periksa lewat kanal resmi", result: "OTP adalah informasi rahasia. Jangan gunakan tautan di pesan; cari sendiri kanal resmi penyedia layanan untuk memeriksa klaim.", safe: true },
-        { label: "Kirim OTP agar hadiah tidak hangus", result: "Kode dapat digunakan untuk menyetujui akses atau transaksi. Hadiah yang mendesak dan meminta kode rahasia adalah tanda bahaya.", safe: false },
+        { label: "Kirim OTP agar hadiah tidak hangus", result: "Kode bisa digunakan untuk menyetujui akses atau transaksi. Hadiah yang mendesak dan meminta kode rahasia adalah tanda bahaya.", safe: false },
         { label: "Teruskan pesan dan tautannya ke teman", result: "Meneruskan tautan dapat memperluas risiko. Hentikan komunikasi dan bantu teman dengan mengingatkan agar tidak membagikan kode.", safe: false }
       ]
     },
@@ -73,7 +73,7 @@
       prompt: "Iklan menyebut suatu investasi pasti untung tinggi tanpa risiko dan meminta transfer hari ini.",
       choices: [
         { label: "Jeda, verifikasi pihak dan informasi melalui kanal resmi, pahami kemungkinan rugi", result: "Potensi hasil tidak dijamin. Verifikasi pihak, cara kerja, biaya, dan risiko dari sumber resmi yang dicari sendiri sebelum mengambil keputusan.", safe: true },
-        { label: "Transfer segera karena hasilnya dijamin", result: "Klaim hasil tinggi yang pasti tanpa risiko dan tekanan waktu patut dicurigai. Investasi selalu memiliki ketidakpastian.", safe: false },
+        { label: "Transfer segera karena hasilnya dijamin", result: "Klaim hasil tinggi yang pasti tanpa risiko dan tekanan waktu patut dicurigai. Investasi selalu punya ketidakpastian.", safe: false },
         { label: "Meminjam uang untuk memperbesar investasi", result: "Meminjam dapat memperbesar kerugian dan menambah kewajiban, sementara hasil investasi tidak pasti.", safe: false }
       ]
     }
@@ -904,7 +904,7 @@
           </a>
           <a class="path-choice learning-path-choice" href="#/curriculum">
             <span class="eyebrow">PENGAYAAN SEKOLAH</span><h3>Ekonomi kelas 10–12</h3>
-            <p>Pengayaan konsep ekonomi yang dapat diselaraskan dengan arahan guru dan kurikulum sekolah.</p>
+            <p>Pengayaan konsep ekonomi yang bisa diselaraskan dengan arahan guru dan kurikulum sekolah.</p>
             <span class="learning-path-meta">${new Set(PATHS.curriculum.map(chapter => chapter.grade)).size} jenjang · ${PATHS.curriculum.length} bab · ${curriculumLessons.length} materi</span>
             <span class="text-link">Jelajahi jenjang <span aria-hidden="true">→</span></span>
           </a>
@@ -1121,7 +1121,7 @@
   }
   function financeLabView() {
     const calculatorHeader = `<div class="page-wrap"><span class="eyebrow">LAB KEUANGAN</span><h1 class="feature-title">Uji angka, pahami asumsi.</h1><p class="lead feature-lead">Bandingkan skenario sederhana. Hasil ini bukan saran keuangan dan tidak memprediksi keadaan nyata.</p><div class="row feature-links"><a class="button button-secondary" href="#/simulations">Laboratorium simulasi →</a><a class="button button-secondary" href="#/challenges">Tantangan keputusan →</a></div><section class="finance-grid" aria-label="Kalkulator keuangan">
-      <article class="surface finance-card"><span class="eyebrow">01 · BUNGA</span><h2>Bunga sederhana & majemuk</h2><p>Bandingkan pertumbuhan tanpa setoran tambahan. Bunga aktual dapat memiliki ketentuan dan biaya berbeda.</p><form data-form="lab-interest" novalidate><div class="field"><label for="lab-principal">Modal awal (rupiah)</label><input id="lab-principal" name="principal" type="number" min="1" max="1000000000000" step="1000" required></div><div class="field"><label for="lab-rate">Asumsi bunga per tahun (%)</label><input id="lab-rate" name="rate" type="number" min="0" max="1000" step="0.1" required></div><div class="field"><label for="lab-years">Jangka waktu (tahun)</label><input id="lab-years" name="years" type="number" min="1" max="100" step="1" required></div><div class="field"><label for="lab-compounds">Frekuensi majemuk per tahun</label><select name="frequency" id="lab-compounds"><option value="1">Tahunan</option><option value="4">Kuartalan</option><option value="12">Bulanan</option></select></div><p class="form-message" data-error role="alert"></p><div class="row"><button class="button button-primary" type="submit">Bandingkan hasil</button><button class="button button-quiet" type="reset">Reset</button></div><div class="result-box" data-result aria-live="polite"></div></form></article>
+      <article class="surface finance-card"><span class="eyebrow">01 · BUNGA</span><h2>Bunga sederhana & majemuk</h2><p>Bandingkan pertumbuhan tanpa setoran tambahan. Bunga aktual dapat punya ketentuan dan biaya berbeda.</p><form data-form="lab-interest" novalidate><div class="field"><label for="lab-principal">Modal awal (rupiah)</label><input id="lab-principal" name="principal" type="number" min="1" max="1000000000000" step="1000" required></div><div class="field"><label for="lab-rate">Asumsi bunga per tahun (%)</label><input id="lab-rate" name="rate" type="number" min="0" max="1000" step="0.1" required></div><div class="field"><label for="lab-years">Jangka waktu (tahun)</label><input id="lab-years" name="years" type="number" min="1" max="100" step="1" required></div><div class="field"><label for="lab-compounds">Frekuensi majemuk per tahun</label><select name="frequency" id="lab-compounds"><option value="1">Tahunan</option><option value="4">Kuartalan</option><option value="12">Bulanan</option></select></div><p class="form-message" data-error role="alert"></p><div class="row"><button class="button button-primary" type="submit">Bandingkan hasil</button><button class="button button-quiet" type="reset">Reset</button></div><div class="result-box" data-result aria-live="polite"></div></form></article>
       <article class="surface finance-card"><span class="eyebrow">02 · INFLASI</span><h2>Simulasi daya beli</h2><p>Asumsikan perubahan harga tahunan tetap untuk satu barang, bukan inflasi aktual seluruh ekonomi.</p><form data-form="lab-inflation" novalidate><div class="field"><label for="lab-item-price">Harga barang saat ini (rupiah)</label><input id="lab-item-price" name="price" type="number" min="1" max="1000000000000" required></div><div class="field"><label for="lab-cash">Uang yang tersedia (rupiah)</label><input id="lab-cash" name="cash" type="number" min="1" max="1000000000000" required></div><div class="field"><label for="lab-inflation-rate">Perubahan harga per tahun (%)</label><input id="lab-inflation-rate" name="rate" type="number" min="-99" max="1000" step="0.1" required></div><div class="field"><label for="lab-inflation-years">Jangka waktu (tahun)</label><input id="lab-inflation-years" name="years" type="number" min="1" max="50" step="1" required></div><p class="form-message" data-error role="alert"></p><div class="row"><button class="button button-primary" type="submit">Simulasikan harga</button><button class="button button-quiet" type="reset">Reset</button></div><div class="result-box" data-result aria-live="polite"></div></form></article>
       <article class="surface finance-card"><span class="eyebrow">03 · TARGET TABUNGAN</span><h2>Rencanakan setoran</h2><p>Hitung setoran rata-rata tanpa memperhitungkan bunga, biaya, atau perubahan pemasukan.</p><form data-form="lab-savings" novalidate><div class="field"><label for="lab-goal">Target (rupiah)</label><input id="lab-goal" name="goal" type="number" min="1" max="1000000000000" required></div><div class="field"><label for="lab-saved">Tabungan saat ini (rupiah)</label><input id="lab-saved" name="current" type="number" min="0" max="1000000000000" value="0" required></div><div class="field"><label for="lab-periods">Waktu yang tersedia (bulan)</label><input id="lab-periods" name="months" type="number" min="1" max="600" step="1" required></div><p class="form-message" data-error role="alert"></p><div class="row"><button class="button button-primary" type="submit">Hitung rencana</button><button class="button button-quiet" type="reset">Reset</button></div><div class="result-box" data-result aria-live="polite"></div></form></article>
       <article class="surface finance-card"><span class="eyebrow">04 · ANGGARAN BULANAN</span><h2>Atur pembagian uang</h2><p>Bandingkan kebutuhan, keinginan, tabungan, dan kewajiban dengan pemasukan yang tersedia.</p><form data-form="lab-budget" novalidate><div class="field"><label for="lab-income">Pemasukan bulanan (rupiah)</label><input id="lab-income" name="income" type="number" min="1" max="1000000000000" required></div><div class="field"><label for="lab-needs">Kebutuhan (rupiah)</label><input id="lab-needs" name="needs" type="number" min="0" max="1000000000000" required></div><div class="field"><label for="lab-wants">Keinginan (rupiah)</label><input id="lab-wants" name="wants" type="number" min="0" max="1000000000000" required></div><div class="field"><label for="lab-savings">Tabungan (rupiah)</label><input id="lab-savings" name="savings" type="number" min="0" max="1000000000000" required></div><div class="field"><label for="lab-obligations">Kewajiban & lainnya (rupiah)</label><input id="lab-obligations" name="other" type="number" min="0" max="1000000000000" required></div><p class="form-message" data-error role="alert"></p><div class="row"><button class="button button-primary" type="submit">Evaluasi anggaran</button><button class="button button-quiet" type="reset">Reset</button></div><div class="result-box" data-result aria-live="polite"></div></form></article>
@@ -1200,7 +1200,7 @@
       <section class="report-section" aria-labelledby="insights-track-title"><div class="report-section-head"><div><span class="eyebrow">MATERI</span><h2 id="insights-track-title">Progres jalur belajar</h2></div></div><div class="insight-track-grid" aria-label="Progres materi">${trackCards}</div></section>
       <div class="insight-columns report-panel-grid"><section class="surface insight-panel report-panel"><span class="eyebrow">HASIL KUIS · TOPIK</span><h2>Area yang kuat</h2><div class="insight-topic-list">${topicCards(strengths)}</div></section><section class="surface insight-panel report-panel"><span class="eyebrow">HASIL KUIS · TOPIK</span><h2>Area untuk dilatih</h2><div class="insight-topic-list">${topicCards(weaknesses)}</div></section></div>
       <div class="insight-columns report-panel-grid"><section class="surface insight-panel report-panel"><span class="eyebrow">NILAI TERBARU</span><h2>Riwayat kuis</h2>${scoreSummary}</section><section class="surface insight-panel report-panel"><span class="eyebrow">REKOMENDASI</span><h2>Langkah berikutnya</h2>${recommendation}</section></div>
-      <p class="notice report-note">Insight hanya menggunakan data yang tersedia pada browser ini. Nilai tidak mengukur kemampuan secara menyeluruh dan tidak tersinkron ke perangkat lain.</p>
+      <p class="notice report-note">Insight hanya memakai data yang tersedia pada browser ini. Nilai tidak mengukur kemampuan secara menyeluruh dan tidak tersinkron ke perangkat lain.</p>
     </div>`, "insights");
   }
   function handleFinanceCalculator(form) {
@@ -1243,7 +1243,7 @@
       }
       const projected = values.price * Math.pow(1 + values.rate / 100, values.years);
       if (!Number.isFinite(projected) || projected <= 0) {
-        error.textContent = "Asumsi perubahan harga tidak menghasilkan nilai yang dapat dihitung.";
+        error.textContent = "Asumsi perubahan harga tidak menghasilkan nilai yang bisa dihitung.";
         result.classList.remove("visible");
         return;
       }
@@ -1697,7 +1697,7 @@
       const response = form.elements.response.value;
       const context = [
         "Kode OTP adalah rahasia. Pihak yang meminta OTP untuk mengirim hadiah patut dicurigai.",
-        "Janji keuntungan pasti dan tekanan untuk segera transfer adalah tanda bahaya; investasi selalu memiliki risiko.",
+        "Janji keuntungan pasti dan tekanan untuk segera transfer adalah tanda bahaya; investasi selalu punya risiko.",
         "Bank tidak membutuhkan PIN untuk verifikasi melalui telepon. Jangan bagikan PIN atau kode akses."
       ][scenario];
       const correct = response === "verify";
@@ -1824,7 +1824,7 @@
     } else if (action === "practice-check") {
       const selected = ROOT.querySelector("[data-action='practice-choice'][data-selected='true']");
       const feedback = document.getElementById("practice-feedback");
-      if (!selected) { feedback.textContent = "Pilih satu jawaban terlebih dahulu."; return; }
+      if (!selected) { feedback.textContent = "Pilih satu jawaban lebih dulu."; return; }
       const correct = Number(selected.dataset.index) === Number(button.dataset.answer);
       playAudioCue(correct ? "correct" : "incorrect");
       let explanation = "";
