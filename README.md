@@ -21,3 +21,7 @@ ECONOVA uses the locally hosted Tabler Core **1.7.3** stylesheet as its HTML/CSS
 - ECONOVA design tokens and shared responsive navigation shell: `assets/css/econova-theme.css`
 
 The stylesheet is served from the project, so the site does not require a CDN connection. No Tabler JavaScript, Bootstrap JavaScript, icon package, or other Tabler plugin is required by the shared shell.
+
+# XP history and activity
+
+XP history and recent learning activity are stored in the existing per-profile browser storage. The XP chart records changes from this version onward; older XP totals remain intact, but are not presented as historical data. No progress is sent to a server.
