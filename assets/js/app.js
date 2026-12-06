@@ -570,8 +570,8 @@
   function progressPercent(progress) {
     return Math.round((progress.completed.length / allLessons().length) * 100);
   }
-  function brand() {
-    return `<a class="brand" href="#/home" aria-label="ECONOVA, beranda"><img class="brand-logo" src="assets/images/econova-mark.png" alt=""><span class="brand-wording"><span>ECONOVA</span><small>FINANCIAL LITERACY</small></span></a>`;
+  function brand(href = "#/home") {
+    return `<a class="brand" href="${href}" aria-label="ECONOVA, beranda"><img class="brand-logo" src="assets/images/econova-mark.png" alt=""><span class="brand-wording"><span>ECONOVA</span><small>FINANCIAL LITERACY</small></span></a>`;
   }
   const ARENA_PAGES = ["quiz", "simulations", "challenges", "finance-lab", "life-simulator"];
   const REPORT_PAGES = ["insights", "progress", "achievements", "review"];
@@ -624,13 +624,13 @@
         </aside>`
       : "";
     const actions = user
-      ? `<div class="topbar-actions econova-header-actions">${user.role === "student" ? `<details class="nav-more econova-explore"><summary>Jelajah</summary><div class="nav-more-menu"><a href="#/simulations">Simulasi keuangan</a><a href="#/map">Peta belajar</a><a href="#/challenges">Praktik keputusan</a><a href="#/finance-lab">Lab keuangan</a><a href="#/life-simulator">Simulasi kehidupan</a><a href="#/progress">Progres belajar</a><a href="#/review">Materi ulangan</a><a href="#/achievements">Misi & pencapaian</a></div></details>` : ""}${renderAudioSettings()}<span class="small muted">${escapeHtml(user.name || "Admin demo")}</span><button class="button button-quiet" data-action="logout">Keluar</button></div>`
+      ? `<div class="topbar-actions econova-header-actions">${user.role === "student" ? `<details class="nav-more econova-explore"><summary${active === "dashboard" ? ' class="dashboard-menu-summary" aria-label="Buka menu jelajah"' : ""}>${active === "dashboard" ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Jelajah</span>' : "Jelajah"}</summary><div class="nav-more-menu"><a href="#/simulations">Simulasi keuangan</a><a href="#/map">Peta belajar</a><a href="#/challenges">Praktik keputusan</a><a href="#/finance-lab">Lab Keuangan</a><a href="#/life-simulator">Simulasi kehidupan</a><a href="#/progress">Progres belajar</a><a href="#/review">Materi ulangan</a><a href="#/achievements">Misi & pencapaian</a></div></details>` : ""}${renderAudioSettings()}<span class="small muted">${escapeHtml(user.name || "Admin demo")}</span><button class="button button-quiet" data-action="logout">Keluar</button></div>`
       : `<div class="topbar-actions">${renderAudioSettings()}<a class="button button-quiet" href="#/home#login">Masuk</a></div>`;
     const subnav = user && user.role === "student"
       ? REPORT_PAGES.includes(active) ? reportSubnav(active)
         : ARENA_PAGES.includes(active) && !(active === "quiz" && quizState) ? arenaSubnav(active) : ""
       : "";
-    return `<div class="app-shell econova-shell${user && user.role === "student" ? " has-primary-nav" : ""}${active === "dashboard" ? " dashboard-shell" : ""}"><header class="topbar econova-header"><div class="topbar-inner econova-header-inner">${brand()}${actions}</div></header>${nav}<main id="main" class="page-scene scene-${active || "default"}">${subnav}${content}</main><footer class="footer"><div class="footer-inner"><span>ECONOVA · Belajar keuangan, mulai dari hidupmu.</span><span>Materi edukasi, bukan saran investasi. Data progres tersimpan lokal di browser.</span></div></footer></div>`;
+    return `<div class="app-shell econova-shell${user && user.role === "student" ? " has-primary-nav" : ""}${active === "dashboard" ? " dashboard-shell" : ""}"><header class="topbar econova-header"><div class="topbar-inner econova-header-inner">${brand(active === "dashboard" ? "#/dashboard" : "#/home")}${actions}</div></header>${nav}<main id="main" class="page-scene scene-${active || "default"}">${subnav}${content}</main><footer class="footer"><div class="footer-inner"><span>ECONOVA · Belajar keuangan, mulai dari hidupmu.</span><span>Materi edukasi, bukan saran investasi. Data progres tersimpan lokal di browser.</span></div></footer></div>`;
   }
   function loginView() {
     return `<div class="landing">
@@ -705,17 +705,27 @@
     const isNew = progress.completed.length === 0 && progress.quizScores.length === 0 && !latestActivity;
     const achievements = ACHIEVEMENTS.map(item => ({ item, unlocked: item.check(progress) }));
     const unlockedCount = achievements.filter(item => item.unlocked).length;
-    const latestAchievements = achievements.filter(item => item.unlocked).slice(-2);
     const nextAchievement = achievements.find(item => !item.unlocked);
     const lessonTotal = lessons.length;
+    const chapterTotal = new Set(lessons.map(lesson => `${lesson.track || lesson.chapter.track || "default"}:${lesson.chapter.id}`)).size;
+    const questionTotal = QUESTION_BANK.length;
     const overallProgress = lessonTotal ? Math.round(progress.completed.length / lessonTotal * 100) : 0;
-    const nextStatus = next ? learningStatus(next, progress) : null;
+    const recommendation = next && lastStudied && next.id === lastStudied.id
+      ? lessons.find(lesson => lesson.id !== lastStudied.id && !progress.completed.includes(lesson.id)) || next
+      : next;
+    const recommendationStatus = recommendation ? learningStatus(recommendation, progress) : null;
     const lastStudiedStatus = lastStudied ? learningStatus(lastStudied, progress) : null;
-    const chapterLessonsList = next ? chapterLessons(next.chapter) : [];
-    const chapterCompleted = chapterLessonsList.filter(lesson => progress.completed.includes(lesson.id)).length;
-    const chapterProgress = chapterLessonsList.length
-      ? Math.round(chapterCompleted / chapterLessonsList.length * 100)
+    const recommendationChapterLessons = recommendation ? chapterLessons(recommendation.chapter) : [];
+    const recommendationChapterProgress = recommendationChapterLessons.length
+      ? Math.round(recommendationChapterLessons.filter(lesson => progress.completed.includes(lesson.id)).length / recommendationChapterLessons.length * 100)
       : 0;
+    const lastChapterLessons = lastStudied ? chapterLessons(lastStudied.chapter) : [];
+    const lastChapterProgress = lastChapterLessons.length
+      ? Math.round(lastChapterLessons.filter(lesson => progress.completed.includes(lesson.id)).length / lastChapterLessons.length * 100)
+      : 0;
+    const topicResults = topicRanking(progress);
+    const weakTopic = topicResults.weaknesses[0];
+    const hasTopicResults = topicResults.strengths.length > 0 || topicResults.weaknesses.length > 0;
     const reviewItems = [];
 
     Object.entries(progress.reviewQuestions).forEach(([id, record]) => {
@@ -749,117 +759,132 @@
     const latestQuizDate = latestScore
       ? new Date(latestScore.date).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
       : "";
-    const weakTopic = topicRanking(progress).weaknesses[0];
     const reviewAction = review && review.kind === "question"
       ? `<button class="button button-secondary" data-action="review-question" data-id="${escapeHtml(review.id)}">Ulangi soal</button>`
       : review
         ? `<a class="button button-secondary" href="#/lesson/${escapeHtml(review.id)}">Buka materi</a>`
-        : `<a class="button button-secondary" href="#/quiz">Mulai latihan</a>`;
+        : "";
 
     return shell(`<div class="page-wrap dashboard-page">
       <section class="welcome-panel surface dashboard-hero" aria-labelledby="dashboard-title">
         <div class="welcome-copy">
-          <span class="eyebrow">Halo, ${escapeHtml(user.name)}</span>
-          <h1 id="dashboard-title">Kenali uang.<br><span>Kelola pilihanmu.</span></h1>
+          <p class="dashboard-greeting">Halo, ${escapeHtml(user.name)}!</p>
+          <h1 id="dashboard-title">Kenali Uang.<br>Kelola <span class="dashboard-title-highlight">Masa Depan.</span></h1>
           <p class="hero-description">${isNew
-            ? "Mulai dengan mengenali kebutuhan, menyusun prioritas, dan memahami keputusan keuangan sehari-hari."
+            ? "Tingkatkan literasi finansialmu lewat materi, kuis, dan simulasi interaktif."
             : next
-              ? "Lanjutkan satu materi dan hubungkan konsepnya dengan keputusan keuangan sehari-hari."
-              : "Materi utama sudah selesai. Tinjau topik yang menantang atau pilih jalur belajar berikutnya."}
+              ? "Lanjutkan belajar lewat materi dan latihan yang dekat dengan keputusan keuangan sehari-hari."
+              : "Materi utama sudah selesai. Perkuat topik pilihanmu atau jelajahi jalur belajar berikutnya."}
             ${!isNew && latestActivity ? `<span class="hero-activity"><span class="hero-activity-label">Aktivitas terakhir</span><strong>${escapeHtml(latestActivity.text)}</strong><time datetime="${escapeHtml(latestActivity.date)}">${new Date(latestActivity.date).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</time></span>` : ""}
           </p>
-          <a class="button button-primary hero-cta" href="${next ? `#/lesson/${next.id}` : "#/learn"}">${next ? isNew ? "Mulai materi pertama" : "Lanjutkan belajar" : "Jelajahi materi"} <span aria-hidden="true">→</span></a>
+          <a class="button button-primary hero-cta" href="${next ? `#/lesson/${next.id}` : "#/learn"}">Lanjut Belajar <span aria-hidden="true">→</span></a>
         </div>
         <div class="dashboard-hero-aside">
-          <aside class="dashboard-progress" aria-label="Ringkasan progres belajar">
-            <div class="dashboard-progress-heading">
-              <div class="dashboard-xp-block"><span class="eyebrow">XP TERKUMPUL</span><strong class="dashboard-xp-total">${progress.xp}<small> XP</small></strong><span class="dashboard-level-label">Level ${level.level} · ${escapeHtml(level.title)}</span></div>
-              <div class="dashboard-progress-materials"><strong>${progress.completed.length}<small>/${lessonTotal}</small></strong><span>Materi tuntas</span></div>
-            </div>
+          <div class="dashboard-progress" aria-label="Ringkasan progres belajar">
             <div class="dashboard-progress-main">
-              <div class="dashboard-overall-meta"><span>Progres belajar keseluruhan</span><strong>${overallProgress}%</strong></div>
-              <div class="lesson-progress" role="progressbar" aria-label="Progres materi selesai" aria-valuemin="0" aria-valuemax="${lessonTotal}" aria-valuenow="${progress.completed.length}"><span style="width:${overallProgress}%"></span></div>
+              <div class="dashboard-overall-meta"><strong class="dashboard-progress-percent">${overallProgress}<small>%</small></strong><span>Progres Belajar</span></div>
+              <div class="lesson-progress dashboard-overall-track" role="progressbar" aria-label="Progres materi selesai" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overallProgress}"><span style="width:${overallProgress}%"></span></div>
             </div>
             <div class="dashboard-progress-stats">
-              <div class="dashboard-progress-stat"><span>Kuis selesai</span><strong>${progress.quizScores.length}</strong></div>
-              <div class="dashboard-progress-stat"><span>Menuju level berikutnya</span><strong>${level.remaining} XP</strong></div>
+              <div class="dashboard-progress-stat">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21zM4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6"/></svg>
+                <strong>${chapterTotal}</strong><span>Bab Tersedia</span>
+              </div>
+              <div class="dashboard-progress-stat">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM14 3.5V8h4M9 12h6M9 16h6"/></svg>
+                <strong>${lessonTotal}</strong><span>Materi</span>
+              </div>
+              <div class="dashboard-progress-stat">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h4M8 16h2M15 13l1.5 1.5L19 12"/></svg>
+                <strong>${questionTotal}</strong><span>Soal Kuis</span>
+              </div>
             </div>
-          </aside>
+          </div>
         </div>
       </section>
 
       <section class="dashboard-content-grid" aria-label="Aktivitas belajar">
         <section class="dashboard-card dashboard-learning surface" aria-labelledby="dashboard-learning-title">
           <div class="dashboard-card-heading">
-            <div><span class="eyebrow">BELAJAR BERIKUTNYA</span><h2 id="dashboard-learning-title">Lanjutkan belajar</h2></div>
-            <a class="text-link small" href="#/learn">Lihat Semua <span aria-hidden="true">→</span></a>
+            <div><span class="eyebrow">RIWAYAT BELAJAR</span><h2 id="dashboard-learning-title">Lanjutkan Belajar</h2></div>
+            <a class="text-link small" href="#/learn" aria-label="Lihat semua materi">Semua <span aria-hidden="true">→</span></a>
           </div>
-          <div class="dashboard-continue-layout">
-            <div class="dashboard-last-studied">
-              <span class="eyebrow">${lastStudied ? "TERAKHIR DIPELAJARI" : "RIWAYAT MATERI"}</span>
-              ${lastStudied ? `<a class="dashboard-last-link" href="#/lesson/${lastStudied.id}"><strong>${escapeHtml(lastStudied.title)}</strong><span>${escapeHtml(lastStudied.chapter.title)}</span></a><span class="dashboard-lesson-status ${lastStudiedStatus.className}">${lastStudiedStatus.label}</span>` : `<strong>Belum ada materi yang diselesaikan.</strong><p>Materi yang pernah kamu selesaikan akan tercatat di sini.</p>`}
+          ${lastStudied ? `<div class="dashboard-column-body">
+            <span class="dashboard-lesson-kicker">${escapeHtml(lastStudied.chapter.title)}</span>
+            <a class="dashboard-last-link" href="#/lesson/${lastStudied.id}"><strong>${escapeHtml(lastStudied.title)}</strong></a>
+            <span class="dashboard-lesson-status ${lastStudiedStatus.className}">${lastStudiedStatus.label}</span>
+            <div class="dashboard-chapter-progress">
+              <div><span>Progres bab</span><strong>${lastChapterProgress}%</strong></div>
+              <div class="dashboard-mini-progress" role="progressbar" aria-label="Progres bab ${escapeHtml(lastStudied.chapter.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${lastChapterProgress}"><span style="width:${lastChapterProgress}%"></span></div>
             </div>
-            ${next ? `<article class="dashboard-lesson-card">
-            <div class="dashboard-lesson-copy">
-              <div class="dashboard-lesson-meta"><span class="dashboard-lesson-kicker">${escapeHtml(next.chapter.title)}</span><span class="dashboard-lesson-status ${nextStatus.className}">${nextStatus.label}</span></div>
-              <h3>${escapeHtml(next.title)}</h3>
-              <p>${escapeHtml(learningPathName(next))}</p>
-              <div class="dashboard-chapter-progress">
-                <div><span>Progres bab</span><strong>${chapterProgress}%</strong></div>
-                <div class="dashboard-mini-progress" role="progressbar" aria-label="Progres bab ${escapeHtml(next.chapter.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${chapterProgress}"><span style="width:${chapterProgress}%"></span></div>
-              </div>
-            </div>
-            <a class="button button-primary dashboard-lesson-cta" href="#/lesson/${next.id}">${isNew ? "Mulai materi" : "Lanjutkan"} <span aria-hidden="true">→</span></a>
-            </article>` : `<div class="dashboard-empty-state"><strong>Semua materi selesai.</strong><span>Pilih jalur lain atau buka lagi materi yang ingin kamu ulang.</span><a class="button button-secondary" href="#/learn">Cari materi lain</a></div>`}
-          </div>
+            <a class="button button-primary dashboard-lesson-cta" href="#/lesson/${lastStudied.id}">${lastStudiedStatus.className === "is-done" ? "Buka materi" : "Lanjutkan"} <span aria-hidden="true">→</span></a>
+          </div>` : `<div class="dashboard-empty-state">
+            <strong>Belum ada riwayat belajar.</strong>
+            <span>Materi yang kamu pelajari akan tercatat di sini.</span>
+            <a class="button button-secondary" href="${next ? `#/lesson/${next.id}` : "#/learn"}">${next ? "Mulai materi" : "Jelajahi materi"} <span aria-hidden="true">→</span></a>
+          </div>`}
         </section>
 
-        <section class="dashboard-card dashboard-quiz surface" aria-labelledby="dashboard-quiz-title">
+        <section class="dashboard-card dashboard-quiz surface" aria-labelledby="dashboard-recommendation-title">
           <div class="dashboard-card-heading">
-            <div><span class="eyebrow">LATIHAN TERAKHIR</span><h2 id="dashboard-quiz-title">Kuis Terakhir</h2></div>
-            <a class="text-link small" href="#/progress">Lihat Detail <span aria-hidden="true">→</span></a>
+            <div><span class="eyebrow">LANGKAH BERIKUTNYA</span><h2 id="dashboard-recommendation-title">Rekomendasi Berikutnya</h2></div>
           </div>
-          ${latestScore ? `<div class="dashboard-quiz-summary">
-            <div class="dashboard-quiz-mark" aria-hidden="true">✓</div>
-            <div class="dashboard-quiz-score"><span>Skor</span><strong>${latestScore.percent}%</strong></div>
-          </div>
-          <div class="dashboard-quiz-meta"><strong>${escapeHtml(chapterTitle(latestScore.chapter))}</strong><span>${latestScore.correct} dari ${latestScore.total} jawaban benar</span><time datetime="${escapeHtml(latestScore.date)}">${escapeHtml(latestQuizDate)}</time></div>` : `          <div class="dashboard-empty-state"><strong>Belum ada hasil kuis.</strong><span>Mulai latihan kapan saja. Tidak ada batas waktu.</span><a class="button button-secondary" href="#/quiz">Mulai Kuis</a></div>`}
-        </section>
-
-        <section class="dashboard-card dashboard-achievements surface" aria-labelledby="dashboard-achievements-title">
-          <div class="dashboard-card-heading">
-            <div><span class="eyebrow">KOLEKSI BELAJAR</span><h2 id="dashboard-achievements-title">Pencapaian</h2></div>
-            <a class="text-link small" href="#/achievements">Lihat Semua <span aria-hidden="true">→</span></a>
-          </div>
-          <div class="dashboard-achievement-summary">
-            <div class="dashboard-achievement-count"><strong>${unlockedCount}</strong><span>dari ${achievements.length} pencapaian</span></div>
-            <div class="lesson-progress" role="progressbar" aria-label="Pencapaian terbuka" aria-valuemin="0" aria-valuemax="${achievements.length}" aria-valuenow="${unlockedCount}"><span style="width:${achievements.length ? unlockedCount / achievements.length * 100 : 0}%"></span></div>
-            ${nextAchievement
-              ? `<p class="dashboard-achievement-next"><span>Target berikutnya</span><strong>${escapeHtml(nextAchievement.item.name)}</strong></p>`
-              : `<p class="dashboard-achievement-next"><strong>Semua pencapaian terbuka.</strong></p>`}
-            ${latestAchievements.length
-              ? `<ul class="dashboard-earned-list">${latestAchievements.map(({ item }) => `<li>${escapeHtml(item.name)}</li>`).join("")}</ul>`
-              : ""}
-          </div>
+          ${recommendation ? `<div class="dashboard-column-body">
+            <div class="dashboard-lesson-meta"><span class="dashboard-lesson-kicker">${escapeHtml(recommendation.chapter.title)}</span><span class="dashboard-lesson-status ${recommendationStatus.className}">${recommendationStatus.label}</span></div>
+            <h3 class="dashboard-column-title">${escapeHtml(recommendation.title)}</h3>
+            <p class="dashboard-column-description">${escapeHtml(learningPathName(recommendation))}</p>
+            <div class="dashboard-chapter-progress">
+              <div><span>Progres bab</span><strong>${recommendationChapterProgress}%</strong></div>
+              <div class="dashboard-mini-progress" role="progressbar" aria-label="Progres bab ${escapeHtml(recommendation.chapter.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${recommendationChapterProgress}"><span style="width:${recommendationChapterProgress}%"></span></div>
+            </div>
+            <a class="button button-secondary dashboard-lesson-cta" href="#/lesson/${recommendation.id}">Pelajari Materi <span aria-hidden="true">→</span></a>
+          </div>` : `<div class="dashboard-empty-state">
+            <strong>Semua materi utama selesai.</strong>
+            <span>Pilih jalur lain atau buka kembali materi untuk mengulang.</span>
+            <a class="button button-secondary" href="#/learn">Jelajahi materi <span aria-hidden="true">→</span></a>
+          </div>`}
         </section>
 
         <section class="dashboard-card dashboard-review surface" aria-labelledby="dashboard-review-title">
           <div class="dashboard-card-heading">
-            <div><span class="eyebrow">PENGUATAN PEMAHAMAN</span><h2 id="dashboard-review-title">Materi untuk Diulang</h2></div>
-            <a class="text-link small" href="#/review">Buka daftar ulangan <span aria-hidden="true">→</span></a>
+            <div><span class="eyebrow">PENGUATAN PEMAHAMAN</span><h2 id="dashboard-review-title">Topik yang Perlu Ditingkatkan</h2></div>
           </div>
-          ${review ? `<article class="dashboard-review-item">
-            <span class="dashboard-review-mark" aria-hidden="true">${review.kind === "question" ? "?" : "↗"}</span>
-            <div class="dashboard-review-copy"><span>${escapeHtml(review.detail)}</span><strong>${escapeHtml(review.title)}</strong><small>Pernah ditinjau ${review.count} kali · ${new Date(review.date).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small></div>
-            ${reviewAction}
-          </article>` : `<div class="dashboard-empty-state"><strong>Belum ada yang perlu diulang.</strong><span>Soal atau latihan yang perlu ditinjau akan muncul di sini.</span><a class="button button-secondary" href="#/quiz">Coba Kuis</a></div>`}
-          ${weakTopic ? `<div class="dashboard-weak"><div><span class="eyebrow">PERLU DIPERKUAT</span><strong>${escapeHtml(weakTopic.topic)}</strong><small>${weakTopic.correct} dari ${weakTopic.total} jawaban benar · ${escapeHtml(chapterTitle(weakTopic.chapter))}</small></div><a class="button button-secondary" href="#/lesson/${lessonIdForChapter(weakTopic.chapter)}">Ulangi materi</a></div>` : ""}
+          ${weakTopic ? `<div class="dashboard-column-body">
+            <span class="dashboard-lesson-kicker">${escapeHtml(chapterTitle(weakTopic.chapter))}</span>
+            <h3 class="dashboard-column-title">${escapeHtml(weakTopic.topic)}</h3>
+            <p class="dashboard-column-description">${weakTopic.correct} dari ${weakTopic.total} jawaban benar · Skor ${weakTopic.percent}%</p>
+            <div class="dashboard-mini-progress" role="progressbar" aria-label="Skor topik ${escapeHtml(weakTopic.topic)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${weakTopic.percent}"><span style="width:${weakTopic.percent}%"></span></div>
+            <a class="button button-secondary dashboard-lesson-cta" href="#/lesson/${lessonIdForChapter(weakTopic.chapter)}">Pelajari Lagi <span aria-hidden="true">→</span></a>
+          </div>` : `<div class="dashboard-empty-state">
+            <strong>${hasTopicResults ? "Topik yang tercatat sudah cukup kuat." : "Belum ada data kuis yang cukup."}</strong>
+            <span>${hasTopicResults ? "Terus berlatih untuk menjaga pemahamanmu." : "Hasil latihan akan membantu menemukan topik yang perlu diperkuat."}</span>
+            <a class="button button-secondary" href="#/quiz">${hasTopicResults ? "Latihan Lagi" : "Mulai Kuis"} <span aria-hidden="true">→</span></a>
+          </div>`}
+          ${review ? `<div class="dashboard-review-shortcut"><span class="eyebrow">MATERI UNTUK DIULANG</span><strong>${escapeHtml(review.title)}</strong>${reviewAction}</div>` : `<a class="dashboard-text-link" href="#/review">Buka materi ulangan <span aria-hidden="true">→</span></a>`}
+          ${latestScore ? `<a class="dashboard-latest-quiz" href="#/progress"><span>HASIL KUIS TERAKHIR</span><strong>${latestScore.percent}%</strong><small>${escapeHtml(chapterTitle(latestScore.chapter))} · ${escapeHtml(latestQuizDate)}</small></a>` : ""}
         </section>
+      </section>
+
+      <section class="dashboard-achievement-banner" aria-labelledby="dashboard-achievements-title">
+        <div class="dashboard-achievement-message">
+          <span class="eyebrow">PERJALANAN BELAJAR</span>
+          <h2 id="dashboard-achievements-title">Level Up<span aria-hidden="true">/</span><br>Financial Mind</h2>
+        </div>
+        <div class="dashboard-achievement-xp">
+          <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M10 4h12v5a6 6 0 0 1-12 0V4Zm0 3H5v2a6 6 0 0 0 6 6m11-8h5v2a6 6 0 0 1-6 6M16 15v7m-6 5h12m-9-5h6l3 5H10l3-5Z"/></svg>
+          <div><span class="eyebrow">XP TERKUMPUL</span><strong>${progress.xp.toLocaleString("id-ID")} <small>XP</small></strong><span>Level ${level.level} · ${escapeHtml(level.title)}</span></div>
+        </div>
+        <div class="dashboard-achievement-milestone">
+          <strong>${unlockedCount} / ${achievements.length} pencapaian</strong>
+          <span>${nextAchievement ? `Target berikutnya: ${escapeHtml(nextAchievement.item.name)}` : "Semua pencapaian terbuka."}</span>
+        </div>
+        <a class="button dashboard-achievement-cta" href="#/achievements">Lihat Pencapaian <span aria-hidden="true">→</span></a>
       </section>
 
       <p class="notice dashboard-privacy-note">XP dan progres tersimpan di browser ini untuk memotivasi belajar. Data tidak ikut ke perangkat lain dan bisa diubah pengguna.</p>
     </div>`, "dashboard");
   }
+
   function learnView() {
     const progress = progressFor(profile().id);
     const lessons = allLessons();
