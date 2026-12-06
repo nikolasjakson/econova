@@ -694,7 +694,11 @@
   function dashboardView() {
     const user = profile();
     const progress = progressFor(user.id);
-    const next = nextLesson(progress);
+    const lessons = allLessons();
+    const next = recommendedLesson(lessons, progress);
+    const lastStudied = progress.lastLesson
+      ? lessons.find(lesson => lesson.id === progress.lastLesson) || null
+      : null;
     const level = levelInfo(progress.xp);
     const latestScore = progress.quizScores[progress.quizScores.length - 1];
     const latestActivity = progress.activities[progress.activities.length - 1];
@@ -703,7 +707,10 @@
     const unlockedCount = achievements.filter(item => item.unlocked).length;
     const latestAchievements = achievements.filter(item => item.unlocked).slice(-2);
     const nextAchievement = achievements.find(item => !item.unlocked);
-    const lessonTotal = allLessons().length;
+    const lessonTotal = lessons.length;
+    const overallProgress = lessonTotal ? Math.round(progress.completed.length / lessonTotal * 100) : 0;
+    const nextStatus = next ? learningStatus(next, progress) : null;
+    const lastStudiedStatus = lastStudied ? learningStatus(lastStudied, progress) : null;
     const chapterLessonsList = next ? chapterLessons(next.chapter) : [];
     const chapterCompleted = chapterLessonsList.filter(lesson => progress.completed.includes(lesson.id)).length;
     const chapterProgress = chapterLessonsList.length
@@ -753,31 +760,29 @@
       <section class="welcome-panel surface dashboard-hero" aria-labelledby="dashboard-title">
         <div class="welcome-copy">
           <span class="eyebrow">Halo, ${escapeHtml(user.name)}</span>
-          <h1 id="dashboard-title">Pahami uang.<br><span>Pilih bijak.</span></h1>
+          <h1 id="dashboard-title">Kenali uang.<br><span>Kelola pilihanmu.</span></h1>
           <p class="hero-description">${isNew
-            ? "Mulai dari materi singkat, lalu praktikkan keputusan keuangan sehari-hari."
+            ? "Mulai dengan mengenali kebutuhan, menyusun prioritas, dan memahami keputusan keuangan sehari-hari."
             : next
-              ? "Teruskan materi berikutnya dan praktikkan pilihan keuangan sehari-hari."
-              : "Semua materi selesai. Tinjau konsep penting atau pilih jalur belajar baru."}
+              ? "Lanjutkan satu materi dan hubungkan konsepnya dengan keputusan keuangan sehari-hari."
+              : "Materi utama sudah selesai. Tinjau topik yang menantang atau pilih jalur belajar berikutnya."}
             ${!isNew && latestActivity ? `<span class="hero-activity"><span class="hero-activity-label">Aktivitas terakhir</span><strong>${escapeHtml(latestActivity.text)}</strong><time datetime="${escapeHtml(latestActivity.date)}">${new Date(latestActivity.date).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</time></span>` : ""}
           </p>
-          <a class="button button-primary hero-cta" href="${next ? `#/lesson/${next.id}` : "#/learn"}">${next ? "Lanjutkan Belajar" : "Jelajahi Materi"} <span aria-hidden="true">→</span></a>
+          <a class="button button-primary hero-cta" href="${next ? `#/lesson/${next.id}` : "#/learn"}">${next ? isNew ? "Mulai materi pertama" : "Lanjutkan belajar" : "Jelajahi materi"} <span aria-hidden="true">→</span></a>
         </div>
         <div class="dashboard-hero-aside">
-          <aside class="dashboard-progress" aria-label="Ringkasan progres">
-            <div class="dashboard-level-ring" style="--level-progress:${level.progress}%">
-              <div><span>LEVEL</span><strong>${level.level}</strong></div>
+          <aside class="dashboard-progress" aria-label="Ringkasan progres belajar">
+            <div class="dashboard-progress-heading">
+              <div class="dashboard-xp-block"><span class="eyebrow">XP TERKUMPUL</span><strong class="dashboard-xp-total">${progress.xp}<small> XP</small></strong><span class="dashboard-level-label">Level ${level.level} · ${escapeHtml(level.title)}</span></div>
+              <div class="dashboard-progress-materials"><strong>${progress.completed.length}<small>/${lessonTotal}</small></strong><span>Materi tuntas</span></div>
             </div>
             <div class="dashboard-progress-main">
-              <div class="dashboard-progress-heading">
-                <div><span class="eyebrow">${escapeHtml(level.title)}</span><strong>${progress.xp} XP</strong></div>
-                <span class="dashboard-next-xp">${level.remaining} XP menuju level berikutnya</span>
-              </div>
-              <div class="lesson-progress" role="progressbar" aria-label="Progres menuju level berikutnya" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${level.progress}"><span style="width:${level.progress}%"></span></div>
+              <div class="dashboard-overall-meta"><span>Progres belajar keseluruhan</span><strong>${overallProgress}%</strong></div>
+              <div class="lesson-progress" role="progressbar" aria-label="Progres materi selesai" aria-valuemin="0" aria-valuemax="${lessonTotal}" aria-valuenow="${progress.completed.length}"><span style="width:${overallProgress}%"></span></div>
             </div>
             <div class="dashboard-progress-stats">
-              <div class="dashboard-progress-stat"><span>Materi selesai</span><strong>${progress.completed.length}<small> / ${lessonTotal}</small></strong></div>
               <div class="dashboard-progress-stat"><span>Kuis selesai</span><strong>${progress.quizScores.length}</strong></div>
+              <div class="dashboard-progress-stat"><span>Menuju level berikutnya</span><strong>${level.remaining} XP</strong></div>
             </div>
           </aside>
         </div>
@@ -786,12 +791,17 @@
       <section class="dashboard-content-grid" aria-label="Aktivitas belajar">
         <section class="dashboard-card dashboard-learning surface" aria-labelledby="dashboard-learning-title">
           <div class="dashboard-card-heading">
-            <div><span class="eyebrow">LANGKAH BERIKUTNYA</span><h2 id="dashboard-learning-title">Lanjutkan Belajar</h2></div>
+            <div><span class="eyebrow">BELAJAR BERIKUTNYA</span><h2 id="dashboard-learning-title">Lanjutkan belajar</h2></div>
             <a class="text-link small" href="#/learn">Lihat Semua <span aria-hidden="true">→</span></a>
           </div>
-          ${next ? `<article class="dashboard-lesson-card spotlight-surface">
+          <div class="dashboard-continue-layout">
+            <div class="dashboard-last-studied">
+              <span class="eyebrow">${lastStudied ? "TERAKHIR DIPELAJARI" : "RIWAYAT MATERI"}</span>
+              ${lastStudied ? `<a class="dashboard-last-link" href="#/lesson/${lastStudied.id}"><strong>${escapeHtml(lastStudied.title)}</strong><span>${escapeHtml(lastStudied.chapter.title)}</span></a><span class="dashboard-lesson-status ${lastStudiedStatus.className}">${lastStudiedStatus.label}</span>` : `<strong>Belum ada materi yang diselesaikan.</strong><p>Materi yang pernah kamu selesaikan akan tercatat di sini.</p>`}
+            </div>
+            ${next ? `<article class="dashboard-lesson-card">
             <div class="dashboard-lesson-copy">
-              <span class="dashboard-lesson-kicker">${escapeHtml(next.chapter.title)}</span>
+              <div class="dashboard-lesson-meta"><span class="dashboard-lesson-kicker">${escapeHtml(next.chapter.title)}</span><span class="dashboard-lesson-status ${nextStatus.className}">${nextStatus.label}</span></div>
               <h3>${escapeHtml(next.title)}</h3>
               <p>${escapeHtml(learningPathName(next))}</p>
               <div class="dashboard-chapter-progress">
@@ -799,8 +809,9 @@
                 <div class="dashboard-mini-progress" role="progressbar" aria-label="Progres bab ${escapeHtml(next.chapter.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${chapterProgress}"><span style="width:${chapterProgress}%"></span></div>
               </div>
             </div>
-            <a class="button button-primary dashboard-lesson-cta" href="#/lesson/${next.id}">Lanjutkan <span aria-hidden="true">→</span></a>
-          </article>` : `<div class="dashboard-empty-state"><strong>Semua materi selesai.</strong><span>Pilih jalur lain atau buka lagi materi yang ingin kamu ulang.</span><a class="button button-secondary" href="#/learn">Cari materi lain</a></div>`}
+            <a class="button button-primary dashboard-lesson-cta" href="#/lesson/${next.id}">${isNew ? "Mulai materi" : "Lanjutkan"} <span aria-hidden="true">→</span></a>
+            </article>` : `<div class="dashboard-empty-state"><strong>Semua materi selesai.</strong><span>Pilih jalur lain atau buka lagi materi yang ingin kamu ulang.</span><a class="button button-secondary" href="#/learn">Cari materi lain</a></div>`}
+          </div>
         </section>
 
         <section class="dashboard-card dashboard-quiz surface" aria-labelledby="dashboard-quiz-title">
@@ -1450,7 +1461,7 @@
     if (quizState.index >= quizState.questions.length) return quizResultView();
     const question = quizState.questions[quizState.index];
     const isCorrect = quizState.selected === question.answer;
-    const feedback = quizState.checked ? `<div class="quiz-feedback ${isCorrect ? "good" : "bad"}" role="status"><p class="arena-feedback-title"><span class="arena-feedback-mark" aria-hidden="true">${isCorrect ? "✓" : "!"}</span><strong>${isCorrect ? "Tepat." : `Belum tepat. Jawaban yang benar: ${String.fromCharCode(65 + question.answer)}.`}</strong></p><p class="arena-feedback-body">${escapeHtml(question.explanation)}</p><p class="small arena-feedback-extra"><strong>Kesalahan yang sering terjadi:</strong> ${escapeHtml(question.misconception)}</p><p class="small arena-feedback-extra"><strong>Contoh:</strong> ${escapeHtml(question.example)}</p></div>` : "";
+    const feedback = quizState.checked ? `<section class="quiz-feedback ${isCorrect ? "good" : "bad"}" role="status" aria-label="Pembahasan jawaban"><p class="arena-feedback-title"><span class="arena-feedback-mark" aria-hidden="true">${isCorrect ? "✓" : "!"}</span><strong>${isCorrect ? "Jawabanmu tepat." : "Jawabanmu belum tepat."}</strong></p><dl class="arena-answer-compare"><div><dt>Jawaban yang dipilih</dt><dd>${escapeHtml(question.options[quizState.selected] ?? "Tidak dijawab")}</dd></div><div><dt>Jawaban yang benar</dt><dd>${escapeHtml(question.options[question.answer])}</dd></div></dl><div class="arena-feedback-explanation"><h2>Kenapa ini jawabannya</h2><p class="arena-feedback-body">${escapeHtml(question.explanation)}</p></div><div class="arena-feedback-insight"><p class="arena-feedback-kicker">Kesalahan pemahaman umum</p><h3>Mengapa pilihan lain kurang tepat</h3><p class="arena-feedback-extra">${escapeHtml(question.misconception)}</p></div><div class="arena-feedback-example"><h3>Contoh dalam keseharian</h3><p class="arena-feedback-extra">${escapeHtml(question.example)}</p></div></section>` : "";
     const letters = ["A", "B", "C", "D", "E", "F"];
     const options = question.options.map((option, i) => {
       const isAnswer = quizState.checked && i === question.answer;
@@ -1621,17 +1632,17 @@
     </div>`, "review");
   }
   function adminView() {
-    const lessonRows = allLessons().map((lesson, i) => `<tr><td>${String(i + 1).padStart(2, "0")}</td><td>${escapeHtml(lesson.title)}</td><td>${escapeHtml(lesson.chapter.title)}</td><td><span class="admin-status">Aktif · demo</span></td></tr>`).join("");
-    const questionRows = QUESTION_BANK.map((question, i) => `<tr><td>${String(i + 1).padStart(2, "0")}</td><td>${escapeHtml(question.question)}</td><td>${escapeHtml(question.topic)} · ${escapeHtml(question.difficulty)}</td></tr>`).join("");
+    const lessonRows = allLessons().map((lesson, i) => `<tr><td>${String(i + 1).padStart(2, "0")}</td><td>${escapeHtml(lesson.title)}</td><td>${escapeHtml(lesson.chapter.title)}</td><td><span class="admin-status">Tersedia · demo</span></td></tr>`).join("");
+    const questionRows = QUESTION_BANK.map((question, i) => `<tr><td>${String(i + 1).padStart(2, "0")}</td><td>${escapeHtml(question.question)}</td><td>${escapeHtml(question.topic)}</td><td>${escapeHtml(question.difficulty)}</td></tr>`).join("");
     return shell(`<div class="page-wrap admin-page">
-      <header class="admin-banner admin-page-head"><div><span class="demo-label">ADMIN DEMO</span><h1>Pratinjau pengelolaan konten</h1><p>Ikhtisar konten yang tersedia di aplikasi. Data ini hanya untuk demo.</p></div><span class="admin-demo-status"><i aria-hidden="true"></i> Pratinjau lokal</span></header>
-      <nav class="admin-section-nav" aria-label="Bagian dashboard admin"><button type="button" data-admin-target="admin-overview" aria-controls="admin-overview">Ringkasan</button><button type="button" data-admin-target="admin-library" aria-controls="admin-library">Materi</button><button type="button" data-admin-target="admin-quiz" aria-controls="admin-quiz">Soal kuis</button><button type="button" data-admin-target="admin-privacy" aria-controls="admin-privacy">Batasan demo</button></nav>
+      <header class="admin-banner admin-page-head"><div><span class="demo-label">ADMIN DEMO</span><h1>Pengelolaan konten</h1><p>Ikhtisar materi dan bank soal yang tersedia di aplikasi.</p></div><span class="admin-demo-status"><i aria-hidden="true"></i> Pratinjau lokal</span></header>
+      <nav class="admin-section-nav" aria-label="Bagian dashboard admin"><button type="button" data-admin-target="admin-overview" aria-controls="admin-overview" aria-current="location">Ringkasan</button><button type="button" data-admin-target="admin-library" aria-controls="admin-library">Materi</button><button type="button" data-admin-target="admin-quiz" aria-controls="admin-quiz">Soal kuis</button><button type="button" data-admin-target="admin-privacy" aria-controls="admin-privacy">Batasan demo</button></nav>
       <section class="report-section admin-overview" id="admin-overview" aria-labelledby="admin-overview-title"><div class="report-section-head"><div><span class="eyebrow">RINGKASAN DEMO</span><h2 id="admin-overview-title">Konten yang tersedia</h2></div></div>
-        <section class="progress-grid admin-stat-grid" aria-label="Jumlah konten"><div class="surface progress-stat admin-stat"><span>Bab tersedia</span><strong>${DATA.chapters.length + PATHS.literacyChapters.length + PATHS.curriculum.length}</strong></div><div class="surface progress-stat admin-stat"><span>Total materi</span><strong>${allLessons().length}</strong></div><div class="surface progress-stat admin-stat"><span>Soal kuis</span><strong>${QUESTION_BANK.length}</strong></div></section>
+        <section class="admin-stat-grid" aria-label="Jumlah konten"><div class="admin-stat"><span>Bab tersedia</span><strong>${DATA.chapters.length + PATHS.literacyChapters.length + PATHS.curriculum.length}</strong></div><div class="admin-stat"><span>Total materi</span><strong>${allLessons().length}</strong></div><div class="admin-stat"><span>Soal kuis</span><strong>${QUESTION_BANK.length}</strong></div></section>
       </section>
-      <section class="report-section admin-table-section" id="admin-library"><div class="report-section-head"><div><span class="eyebrow">PERPUSTAKAAN</span><h2>Daftar materi</h2></div><span class="admin-table-count">${allLessons().length} materi</span></div><div class="admin-table-wrap"><table class="admin-table"><caption>Materi dan status demo</caption><thead><tr><th scope="col">No.</th><th scope="col">Materi</th><th scope="col">Bab</th><th scope="col">Status</th></tr></thead><tbody>${lessonRows}</tbody></table></div></section>
-      <section class="report-section admin-table-section" id="admin-quiz"><div class="report-section-head"><div><span class="eyebrow">ARENA KUIS</span><h2>Daftar soal</h2></div><span class="admin-table-count">${QUESTION_BANK.length} soal</span></div><div class="admin-table-wrap"><table class="admin-table"><caption>Soal kuis dan topik</caption><thead><tr><th scope="col">No.</th><th scope="col">Pertanyaan</th><th scope="col">Format</th></tr></thead><tbody>${questionRows}</tbody></table></div></section>
-      <section class="report-section admin-limit-section" id="admin-privacy"><div class="report-section-head"><div><span class="eyebrow">PRIVASI & BATASAN</span><h2>Progres siswa demo</h2></div></div><div class="surface pad admin-limit-card"><div class="empty-state">Data siswa tidak ditampilkan. Profil dan progres tersimpan di browser masing-masing pengguna, bukan di server admin.</div><p class="notice">Admin demo ini tidak mengubah konten dan tidak menyimpan perubahan. Pengelolaan sungguhan memerlukan backend, kontrol akses, dan autentikasi.</p></div></section>
+      <section class="report-section admin-table-section" id="admin-library"><div class="report-section-head"><div><span class="eyebrow">PERPUSTAKAAN</span><h2>Daftar materi</h2></div><span class="admin-table-count">${allLessons().length} materi</span></div><p class="admin-table-hint">Geser tabel ke samping untuk melihat semua kolom <span aria-hidden="true">↔</span></p><div class="admin-table-wrap" tabindex="0" aria-label="Daftar materi, geser tabel secara horizontal bila diperlukan"><table class="admin-table"><caption>Materi dan status ketersediaan dalam demo</caption><thead><tr><th scope="col">No.</th><th scope="col">Materi</th><th scope="col">Bab</th><th scope="col">Status</th></tr></thead><tbody>${lessonRows}</tbody></table></div></section>
+      <section class="report-section admin-table-section" id="admin-quiz"><div class="report-section-head"><div><span class="eyebrow">ARENA KUIS</span><h2>Daftar soal</h2></div><span class="admin-table-count">${QUESTION_BANK.length} soal</span></div><p class="admin-table-hint">Geser tabel ke samping untuk melihat semua kolom <span aria-hidden="true">↔</span></p><div class="admin-table-wrap" tabindex="0" aria-label="Daftar soal, geser tabel secara horizontal bila diperlukan"><table class="admin-table"><caption>Soal kuis, topik, dan tingkat kesulitan</caption><thead><tr><th scope="col">No.</th><th scope="col">Pertanyaan</th><th scope="col">Topik</th><th scope="col">Tingkat</th></tr></thead><tbody>${questionRows}</tbody></table></div></section>
+      <section class="report-section admin-limit-section" id="admin-privacy"><div class="report-section-head"><div><span class="eyebrow">PRIVASI & BATASAN</span><h2>Ruang lingkup admin demo</h2></div></div><div class="admin-limit-card"><div><h3>Penyimpanan progres</h3><p>Profil dan progres tersimpan di browser masing-masing pengguna, bukan di server admin.</p></div><div><h3>Akses pengelolaan</h3><p>Panel ini hanya pratinjau konten: belum memiliki backend, autentikasi admin sungguhan, atau fitur untuk mengubah data.</p></div></div></section>
     </div>`, "admin");
   }
   function mapView() {
@@ -1841,6 +1852,8 @@
     audioUnlocked = true;
     const adminTarget = event.target.closest("[data-admin-target]");
     if (adminTarget) {
+      ROOT.querySelectorAll("[data-admin-target]").forEach(button => button.removeAttribute("aria-current"));
+      adminTarget.setAttribute("aria-current", "location");
       document.getElementById(adminTarget.dataset.adminTarget)?.scrollIntoView({ block: "start" });
       return;
     }
