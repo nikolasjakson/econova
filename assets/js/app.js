@@ -742,6 +742,7 @@
     const latestQuizDate = latestScore
       ? new Date(latestScore.date).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
       : "";
+    const weakTopic = topicRanking(progress).weaknesses[0];
     const reviewAction = review && review.kind === "question"
       ? `<button class="button button-secondary" data-action="review-question" data-id="${escapeHtml(review.id)}">Ulangi soal</button>`
       : review
@@ -763,13 +764,6 @@
           <a class="button button-primary hero-cta" href="${next ? `#/lesson/${next.id}` : "#/learn"}">${next ? "Lanjutkan Belajar" : "Jelajahi Materi"} <span aria-hidden="true">→</span></a>
         </div>
         <div class="dashboard-hero-aside">
-          <svg class="dashboard-finance-visual" viewBox="0 0 200 112" aria-hidden="true" focusable="false">
-            <rect x="18" y="12" width="126" height="82" rx="12" fill="var(--color-white)" stroke="var(--color-deep-blue)" stroke-width="2"/>
-            <path d="M38 35h84M38 48h56" fill="none" stroke="var(--color-ink)" stroke-linecap="round" stroke-width="4"/>
-            <path d="M40 64h58M40 77h40" fill="none" stroke="var(--color-brand)" stroke-linecap="round" stroke-width="4"/>
-            <circle cx="153" cy="77" r="29" fill="var(--color-accent)" stroke="var(--color-ink)" stroke-width="3"/>
-            <text x="153" y="84" fill="var(--color-ink)" font-family="Inter, sans-serif" font-size="19" font-weight="700" text-anchor="middle">Rp</text>
-          </svg>
           <aside class="dashboard-progress" aria-label="Ringkasan progres">
             <div class="dashboard-level-ring" style="--level-progress:${level.progress}%">
               <div><span>LEVEL</span><strong>${level.level}</strong></div>
@@ -848,6 +842,7 @@
             <div class="dashboard-review-copy"><span>${escapeHtml(review.detail)}</span><strong>${escapeHtml(review.title)}</strong><small>Pernah ditinjau ${review.count} kali · ${new Date(review.date).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small></div>
             ${reviewAction}
           </article>` : `<div class="dashboard-empty-state"><strong>Belum ada yang perlu diulang.</strong><span>Soal atau latihan yang perlu ditinjau akan muncul di sini.</span><a class="button button-secondary" href="#/quiz">Coba Kuis</a></div>`}
+          ${weakTopic ? `<div class="dashboard-weak"><div><span class="eyebrow">PERLU DIPERKUAT</span><strong>${escapeHtml(weakTopic.topic)}</strong><small>${weakTopic.correct} dari ${weakTopic.total} jawaban benar · ${escapeHtml(chapterTitle(weakTopic.chapter))}</small></div><a class="button button-secondary" href="#/lesson/${lessonIdForChapter(weakTopic.chapter)}">Ulangi materi</a></div>` : ""}
         </section>
       </section>
 
@@ -1023,8 +1018,8 @@
         <div class="learning-path-summary"><div class="learning-path-summary-copy"><strong>Progres jalur</strong><span>${pathPercent}% materi selesai</span></div><div class="lesson-progress" role="progressbar" aria-label="Progres ${escapeHtml(learningPathName(lesson))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pathPercent}"><span style="width:${pathPercent}%"></span></div></div>
       </header>
       <article class="lesson-content learning-reading-flow">
-        <section class="surface content-section"><h2>Konsep utama</h2><p>${escapeHtml(lesson.concept)}</p></section>
-        <section class="surface content-section"><h2>Contoh sehari-hari</h2><p>${escapeHtml(lesson.example)}</p></section>
+        <section class="surface content-section"><h2>Konsep utama</h2>${proseHtml(lesson.concept, true)}</section>
+        <section class="surface content-section"><h2>Contoh sehari-hari</h2>${proseHtml(lesson.example)}</section>
         <section class="surface content-section takeaway"><h2>Ingat inti ini</h2><p>${escapeHtml(lesson.takeaway)}</p></section>
       </article>
       <section class="surface practice-box" aria-labelledby="practice-title"><span class="eyebrow">Cek pemahaman</span><h2 id="practice-title">${escapeHtml(lesson.practice)}</h2><div class="practice-options">${lesson.options.map((option, i) => `<button class="choice" data-action="practice-choice" data-index="${i}" aria-pressed="false">${escapeHtml(option)}</button>`).join("")}</div><p class="answer-feedback" id="practice-feedback" aria-live="polite"></p><button class="button button-secondary" data-action="practice-check" data-id="${lesson.id}" data-answer="${lesson.answer}" data-explanation="${encodeURIComponent(lesson.explanation)}">Cek jawaban</button></section>
@@ -1163,19 +1158,11 @@
       const percent = track.lessons.length ? Math.round(done / track.lessons.length * 100) : 0;
       return `<article class="surface insight-track"><div class="split"><strong>${escapeHtml(track.title)}</strong><span>${done}/${track.lessons.length}</span></div><div class="lesson-progress" role="progressbar" aria-label="Progres ${escapeHtml(track.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div><span class="small muted">${percent}% materi selesai</span></article>`;
     }).join("");
-    const topicStats = new Map();
-    (progress.quizTopicResults || []).forEach(item => {
-      const current = topicStats.get(item.topic) || { correct: 0, total: 0 };
-      current.correct += item.correct;
-      current.total += item.total;
-      topicStats.set(item.topic, current);
-    });
-    const rankedTopics = [...topicStats.entries()].map(([topic, score]) => ({ topic, ...score, percent: Math.round(score.correct / score.total * 100) }))
-      .sort((a, b) => a.percent - b.percent);
-    const strengths = rankedTopics.filter(topic => topic.percent >= 70).sort((a, b) => b.percent - a.percent).slice(0, 3);
-    const weaknesses = rankedTopics.filter(topic => topic.percent < 70).slice(0, 3);
-    const topicCards = topics => topics.length
-      ? topics.map(item => `<div class="insight-topic"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}%</span></div>`).join("")
+    const { strengths, weaknesses } = topicRanking(progress);
+    const topicCards = (topics, withLink) => topics.length
+      ? topics.map(item => withLink
+        ? `<a class="insight-topic insight-topic-link" href="#/lesson/${lessonIdForChapter(item.chapter)}"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}% · Ulangi materi →</span></a>`
+        : `<div class="insight-topic"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}%</span></div>`).join("")
       : `<div class="empty-state">${progress.quizTopicResults.length ? "Belum ada topik yang cocok untuk ringkasan ini." : "Data topik belum cukup. Selesaikan kuis agar ringkasan bisa dibuat dari jawabanmu."}</div>`;
     const next = allLessons().find(lesson => !progress.completed.includes(lesson.id));
     const reviewItems = Object.entries(progress.reviewQuestions).map(([id, record]) => {
@@ -1193,7 +1180,7 @@
     return shell(`<div class="page-wrap report-page report-insights">
       <header class="report-page-head"><div><span class="eyebrow">RINGKASAN BELAJAR PRIBADI</span><h1 class="feature-title">Perkembangan dari data nyata.</h1><p class="feature-lead lead">Ringkasan materi, nilai kuis, dan jawaban per topik dari profil di browser ini.</p></div><a class="button button-secondary" href="#/progress">Lihat progres →</a></header>
       <section class="report-section" aria-labelledby="insights-track-title"><div class="report-section-head"><div><span class="eyebrow">MATERI</span><h2 id="insights-track-title">Progres jalur belajar</h2></div></div><div class="insight-track-grid" aria-label="Progres materi">${trackCards}</div></section>
-      <div class="insight-columns report-panel-grid"><section class="surface insight-panel report-panel"><span class="eyebrow">HASIL KUIS · TOPIK</span><h2>Area yang kuat</h2><div class="insight-topic-list">${topicCards(strengths)}</div></section><section class="surface insight-panel report-panel"><span class="eyebrow">HASIL KUIS · TOPIK</span><h2>Area untuk dilatih</h2><div class="insight-topic-list">${topicCards(weaknesses)}</div></section></div>
+      <div class="insight-columns report-panel-grid"><section class="surface insight-panel report-panel"><span class="eyebrow">HASIL KUIS · TOPIK</span><h2>Area yang kuat</h2><div class="insight-topic-list">${topicCards(strengths)}</div></section><section class="surface insight-panel report-panel"><span class="eyebrow">HASIL KUIS · TOPIK</span><h2>Area untuk dilatih</h2><div class="insight-topic-list">${topicCards(weaknesses, true)}</div></section></div>
       <div class="insight-columns report-panel-grid"><section class="surface insight-panel report-panel"><span class="eyebrow">NILAI TERBARU</span><h2>Riwayat kuis</h2>${scoreSummary}</section><section class="surface insight-panel report-panel"><span class="eyebrow">REKOMENDASI</span><h2>Langkah berikutnya</h2>${recommendation}</section></div>
       <p class="notice report-note">Ringkasan ini hanya memakai data di browser ini. Nilai tidak mengukur seluruh kemampuanmu dan tidak ikut ke perangkat lain.</p>
     </div>`, "insights");
@@ -1463,7 +1450,7 @@
     if (quizState.index >= quizState.questions.length) return quizResultView();
     const question = quizState.questions[quizState.index];
     const isCorrect = quizState.selected === question.answer;
-    const feedback = quizState.checked ? `<div class="quiz-feedback ${isCorrect ? "good" : "bad"}" role="status"><p class="arena-feedback-title"><span class="arena-feedback-mark" aria-hidden="true">${isCorrect ? "✓" : "!"}</span><strong>${isCorrect ? "Tepat!" : "Belum tepat — gunakan ini sebagai petunjuk belajar."}</strong></p><p class="arena-feedback-body">${escapeHtml(question.explanation)}</p><p class="small arena-feedback-extra"><strong>Periksa pemahaman:</strong> ${escapeHtml(question.misconception)}<br><strong>Contoh:</strong> ${escapeHtml(question.example)}</p></div>` : "";
+    const feedback = quizState.checked ? `<div class="quiz-feedback ${isCorrect ? "good" : "bad"}" role="status"><p class="arena-feedback-title"><span class="arena-feedback-mark" aria-hidden="true">${isCorrect ? "✓" : "!"}</span><strong>${isCorrect ? "Tepat." : `Belum tepat. Jawaban yang benar: ${String.fromCharCode(65 + question.answer)}.`}</strong></p><p class="arena-feedback-body">${escapeHtml(question.explanation)}</p><p class="small arena-feedback-extra"><strong>Kesalahan yang sering terjadi:</strong> ${escapeHtml(question.misconception)}</p><p class="small arena-feedback-extra"><strong>Contoh:</strong> ${escapeHtml(question.example)}</p></div>` : "";
     const letters = ["A", "B", "C", "D", "E", "F"];
     const options = question.options.map((option, i) => {
       const isAnswer = quizState.checked && i === question.answer;
@@ -1482,12 +1469,42 @@
     const next = firstUncompletedLesson(progress);
     const currentLevel = levelInfo(progress.xp);
     const wrong = quizState.answers.filter(answer => !answer.correct);
-    const reviewList = wrong.length ? `<div class="review-result-list">${wrong.map(item => `<article class="review-result"><strong>${escapeHtml(item.question.topic)}</strong><p>${escapeHtml(item.question.question)}</p><p class="small muted">${escapeHtml(item.question.explanation)}</p><a class="text-link small" href="#/lesson/${lessonIdForChapter(item.question.chapter)}">Buka materi terkait →</a></article>`).join("")}</div>` : `<div class="empty-state">Tidak ada soal yang perlu diulang dari sesi ini. Bagus, tetap tinjau konsep saat dibutuhkan.</div>`;
+    const reviewList = wrong.length ? `<div class="review-result-list">${wrong.map(item => `<article class="review-result"><strong>${escapeHtml(item.question.topic)}</strong><p>${escapeHtml(item.question.question)}</p><p class="small review-result-answers"><span><strong>Jawabanmu:</strong> ${escapeHtml(item.question.options[item.selected] ?? "Tidak dijawab")}</span><span><strong>Jawaban benar:</strong> ${escapeHtml(item.question.options[item.question.answer])}</span></p><p class="small muted">${escapeHtml(item.question.explanation)}</p><a class="text-link small" href="#/lesson/${lessonIdForChapter(item.question.chapter)}">Buka materi terkait →</a></article>`).join("")}</div>` : `<div class="empty-state">Tidak ada soal yang perlu diulang dari sesi ini. Bagus, tetap tinjau konsep saat dibutuhkan.</div>`;
     const nextAction = next
       ? `<a class="button button-primary" href="#/lesson/${next.id}">Lanjut belajar · ${escapeHtml(next.title)} →</a>`
       : `<a class="button button-primary" href="#/learn">Semua materi selesai · buka Pusat Belajar</a>`;
     const newAchievements = (quizState.newAchievements || []).map(id => ACHIEVEMENTS.find(item => item.id === id)).filter(Boolean);
-    return shell(`<div class="page-wrap arena-page arena-play"><section class="surface quiz-panel arena-result"><span class="eyebrow">Kuis selesai · ${escapeHtml(quizState.filters.mode === "mixed" ? "Campuran" : chapterTitle(quizState.filters.chapter))}</span><div class="arena-result-head"><div><h1 class="arena-result-title">Setiap jawaban jadi bekal.</h1><p class="lead arena-result-lead">Kamu menjawab ${score} dari ${total} pertanyaan dengan benar.</p></div><div class="arena-score-card"><div class="result-score">${percent}%</div><span>Skor sesi</span></div></div><div class="result-details"><div><strong>${score}/${total}</strong><span class="small muted">Nilai kuis</span></div><div><strong>${wrong.length}</strong><span class="small muted">Soal untuk ditinjau</span></div><div><strong>+${quizState.xpEarned}</strong><span class="small muted">XP diperoleh</span></div></div><section class="level-panel surface-soft quiz-level-summary" aria-label="Progres level"><div class="split"><div><span class="eyebrow">Level ${currentLevel.level} · ${escapeHtml(currentLevel.title)}</span><p class="muted small arena-level-meta">${progress.xp} XP · ${currentLevel.remaining} XP menuju level berikutnya</p></div><strong class="level-number">${currentLevel.level}</strong></div><div class="lesson-progress" role="progressbar" aria-label="Progres level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${currentLevel.progress}"><span style="width:${currentLevel.progress}%"></span></div><div class="level-foot"><span>${currentLevel.progress}% menuju level berikutnya</span><span>${progress.completed.length}/${allLessons().length} materi selesai</span></div></section>${quizState.levelUp ? `<p class="completion-unlock" role="status">Level ${quizState.levelUp} terbuka · ${escapeHtml(levelInfo(progress.xp).title)}</p>` : ""}${newAchievements.length ? `<div class="completion-achievements"><span class="eyebrow">PENCAPAIAN BARU</span><div>${newAchievements.map(item => `<span class="achievement-chip">${item.icon} ${escapeHtml(item.name)}</span>`).join("")}</div></div>` : ""}<p class="muted">${percent >= 80 ? "Pemahamanmu terlihat kuat pada latihan ini. Penerapan konsep tetap bergantung pada situasi nyata." : "Satu sesi belum menggambarkan seluruh pemahamanmu. Gunakan pembahasan untuk memperkuat bagian tertentu."}</p>${!next ? `<div class="notice completion-finished" role="status">Seluruh materi yang tersedia telah ditandai selesai. Kamu dapat mengulang materi atau memilih jalur lain.</div>` : ""}<div class="section-heading arena-review-heading"><div><span class="eyebrow">Penguatan pemahaman</span><h2>Soal yang bisa ditinjau</h2></div></div>${reviewList}<div class="row arena-actions arena-result-actions">${nextAction}<button class="button button-secondary" data-action="quiz-reset">Atur latihan baru</button><a class="button button-quiet" href="#/review">Buka materi ulangan</a><a class="button button-quiet" href="#/progress">Lihat progres</a></div></section></div>`, "quiz");
+    return shell(`<div class="page-wrap arena-page arena-play"><section class="surface quiz-panel arena-result"><span class="eyebrow">Kuis selesai · ${escapeHtml(quizState.filters.mode === "mixed" ? "Campuran" : chapterTitle(quizState.filters.chapter))}</span><div class="arena-result-head"><div><h1 class="arena-result-title">${resultHeadline(percent)}</h1><p class="lead arena-result-lead">Kamu menjawab ${score} dari ${total} pertanyaan dengan benar.</p></div><div class="arena-score-card"><div class="result-score">${percent}%</div><span>Skor sesi</span></div></div><div class="result-details"><div><strong>${score}/${total}</strong><span class="small muted">Nilai kuis</span></div><div><strong>${wrong.length}</strong><span class="small muted">Soal untuk ditinjau</span></div><div><strong>+${quizState.xpEarned}</strong><span class="small muted">XP diperoleh</span></div></div><section class="level-panel surface-soft quiz-level-summary" aria-label="Progres level"><div class="split"><div><span class="eyebrow">Level ${currentLevel.level} · ${escapeHtml(currentLevel.title)}</span><p class="muted small arena-level-meta">${progress.xp} XP · ${currentLevel.remaining} XP menuju level berikutnya</p></div><strong class="level-number">${currentLevel.level}</strong></div><div class="lesson-progress" role="progressbar" aria-label="Progres level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${currentLevel.progress}"><span style="width:${currentLevel.progress}%"></span></div><div class="level-foot"><span>${currentLevel.progress}% menuju level berikutnya</span><span>${progress.completed.length}/${allLessons().length} materi selesai</span></div></section>${quizState.levelUp ? `<p class="completion-unlock" role="status">Level ${quizState.levelUp} terbuka · ${escapeHtml(levelInfo(progress.xp).title)}</p>` : ""}${newAchievements.length ? `<div class="completion-achievements"><span class="eyebrow">PENCAPAIAN BARU</span><div>${newAchievements.map(item => `<span class="achievement-chip">${item.icon} ${escapeHtml(item.name)}</span>`).join("")}</div></div>` : ""}<p class="muted">${percent >= 80 ? "Pemahamanmu terlihat kuat pada latihan ini. Penerapan konsep tetap bergantung pada situasi nyata." : "Satu sesi belum menggambarkan seluruh pemahamanmu. Gunakan pembahasan untuk memperkuat bagian tertentu."}</p>${!next ? `<div class="notice completion-finished" role="status">Seluruh materi yang tersedia telah ditandai selesai. Kamu dapat mengulang materi atau memilih jalur lain.</div>` : ""}<div class="section-heading arena-review-heading"><div><span class="eyebrow">Penguatan pemahaman</span><h2>Soal yang bisa ditinjau</h2></div></div>${reviewList}<div class="row arena-actions arena-result-actions">${nextAction}<button class="button button-secondary" data-action="quiz-reset">Atur latihan baru</button><a class="button button-quiet" href="#/review">Buka materi ulangan</a><a class="button button-quiet" href="#/progress">Lihat progres</a></div></section></div>`, "quiz");
+  }
+  function topicRanking(progress) {
+    const stats = new Map();
+    (progress.quizTopicResults || []).forEach(item => {
+      const current = stats.get(item.topic) || { correct: 0, total: 0, chapter: item.chapter };
+      current.correct += item.correct;
+      current.total += item.total;
+      stats.set(item.topic, current);
+    });
+    const ranked = [...stats.entries()]
+      .map(([topic, score]) => ({ topic, ...score, percent: Math.round(score.correct / score.total * 100) }))
+      .sort((a, b) => a.percent - b.percent);
+    return {
+      strengths: ranked.filter(topic => topic.percent >= 70).sort((a, b) => b.percent - a.percent).slice(0, 3),
+      weaknesses: ranked.filter(topic => topic.percent < 70).slice(0, 3)
+    };
+  }
+  function proseHtml(text, withLead) {
+    const parts = String(text).split(/([.!?])\s+(?=[A-Z0-9])/);
+    const sentences = [];
+    for (let i = 0; i < parts.length; i += 2) sentences.push(parts[i] + (parts[i + 1] || ""));
+    if (sentences.length <= 2) return `<p>${escapeHtml(text)}</p>`;
+    const rest = [];
+    for (let i = 1; i < sentences.length; i += 2) rest.push(sentences.slice(i, i + 2).join(" "));
+    return `<p${withLead ? ' class="lesson-lead"' : ""}>${escapeHtml(sentences[0])}</p>${rest.map(group => `<p>${escapeHtml(group)}</p>`).join("")}`;
+  }
+  function resultHeadline(percent) {
+    if (percent >= 80) return "Pemahamanmu sudah kuat.";
+    if (percent >= 50) return "Sudah cukup baik, tinggal diperkuat.";
+    return "Masih perlu diperkuat.";
   }
   function chapterTitle(id) {
     const chapter = DATA.chapters.find(item => item.id === id);
@@ -2279,21 +2296,6 @@
   }
   function percentOf(value, total) { return (value / total * 100).toFixed(1); }
 
-  ROOT.addEventListener("pointermove", function (event) {
-    if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
-    const surface = event.target.closest(".spotlight-surface, .chapter-card, .path-choice, .grade-card, .lesson-row, .learning-result, .map-row, .mission-card, .achievement-item, .simulation-card, .finance-card, .challenge-card, .insight-track");
-    if (!surface) return;
-    const bounds = surface.getBoundingClientRect();
-    surface.style.setProperty("--pointer-x", `${event.clientX - bounds.left}px`);
-    surface.style.setProperty("--pointer-y", `${event.clientY - bounds.top}px`);
-  });
-  ROOT.addEventListener("pointerout", function (event) {
-    const surface = event.target.closest(".spotlight-surface, .chapter-card, .path-choice, .grade-card, .lesson-row, .learning-result, .map-row, .mission-card, .achievement-item, .simulation-card, .finance-card, .challenge-card, .insight-track");
-    if (surface && !(event.relatedTarget instanceof Node && surface.contains(event.relatedTarget))) {
-      surface.style.removeProperty("--pointer-x");
-      surface.style.removeProperty("--pointer-y");
-    }
-  });
   document.addEventListener("visibilitychange", function () {
     document.body.classList.toggle("page-hidden", document.hidden);
   });

@@ -1878,15 +1878,6 @@ body *::after {
   padding-top: 82px;
 }
 
-.dashboard-finance-visual {
-  position: absolute;
-  top: 0;
-  right: 16px;
-  z-index: 0;
-  display: block;
-  width: 150px;
-  height: auto;
-}
 
 .dashboard-progress {
   display: grid;
@@ -2574,10 +2565,6 @@ body *::after {
     padding-top: 72px;
   }
 
-  .dashboard-finance-visual {
-    right: 12px;
-    width: 124px;
-  }
 
   .dashboard-progress {
     grid-template-columns: 68px minmax(0, 1fr);
@@ -2705,10 +2692,6 @@ body *::after {
     padding-top: 66px;
   }
 
-  .dashboard-finance-visual {
-    right: 8px;
-    width: 112px;
-  }
 
   .dashboard-card-heading {
     align-items: flex-start;
@@ -6295,3 +6278,41 @@ body *::after {
 .econova-explore > summary:active {
   transform: translateY(1px);
 }
+
+/* =========================================================
+   V5 — penyempurnaan UX (membaca materi, umpan balik kuis, dashboard)
+   ========================================================= */
+
+/* Efek sorot kursor dihapus: dekoratif, tidak membantu membaca atau memilih */
+:is(.spotlight-surface, .chapter-card, .path-choice, .grade-card, .lesson-row, .learning-result, .map-row, .mission-card, .achievement-item, .simulation-card, .finance-card, .challenge-card, .insight-track)::before { background: none; opacity: 0; }
+
+.hero-description { text-wrap: pretty; }
+
+/* Materi: kalimat pembuka lebih menonjol, paragraf pendek */
+.lesson-lead { color: var(--color-ink); font-weight: 600; font-size: 1.05em; }
+.content-section p + p { margin-top: 12px; }
+
+/* Header materi: kurangi kotak di dalam kotak */
+.learning-lesson-hero .learning-objective { background: none; border-radius: 0; padding-block: 2px; }
+.learning-lesson-hero .learning-path-summary { background: none; border: 0; box-shadow: none; padding: 0; }
+
+/* Dashboard: topik yang perlu diperkuat */
+.dashboard-weak {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border);
+}
+.dashboard-weak > div { display: grid; gap: 2px; min-width: 0; }
+.dashboard-weak small { color: var(--muted); }
+
+/* Laporan: topik lemah bisa langsung diulang */
+a.insight-topic-link { color: inherit; text-decoration: none; transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard); }
+a.insight-topic-link:hover, a.insight-topic-link:focus-visible { border-color: var(--color-brand); background: var(--color-soft-blue); }
+
+/* Kuis: umpan balik dan ringkasan hasil */
+.arena-feedback-extra + .arena-feedback-extra { margin-top: 6px; }
+.review-result-answers { display: grid; gap: 2px; margin: 6px 0; }
+/* Teks selalu navy (aturan global !important), jadi tanda ✓/! memakai latar terang agar terbaca */
+.arena-question .arena-feedback-title .arena-feedback-mark { background: var(--color-brand); }
+.arena-question .quiz-feedback.bad .arena-feedback-title .arena-feedback-mark { background: #f6c9c5; box-shadow: inset 0 0 0 2px var(--status-error); }
+.dashboard-content-grid { align-items: start; }
+.dashboard-hero-aside { padding-top: 0; }
