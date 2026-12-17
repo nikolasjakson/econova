@@ -1,12 +1,51 @@
 /* Bank soal terstruktur. Semua contoh bersifat edukatif dan bukan saran investasi. */
 (function () {
   "use strict";
+  const lessonTopics = {
+    uang: {
+      "fungsi-uang": ["Nilai tukar", "Satuan Hitung", "Penyimpan nilai", "Barter", "Nilai nominal dan riil", "Pembayaran digital", "Harga dan nilai"],
+      "kebutuhan-keinginan": ["Kebutuhan dan keinginan", "Keputusan belanja"]
+    },
+    "tabungan-inflasi": {
+      "kebiasaan-menabung": ["Target tabungan", "Dana darurat", "Bunga tabungan", "Kebiasaan menabung", "Perencanaan tujuan", "Bunga majemuk", "Menabung vs berutang"],
+      "inflasi-daya-beli": ["Inflasi", "Daya beli", "Harga dan inflasi"]
+    },
+    investasi: {
+      "investasi-dasar": ["Konsep investasi", "Jangka waktu", "Imbal hasil"],
+      "risiko-hasil": ["Risiko dan hasil", "Diversifikasi", "Legalitas", "Biaya investasi", "Emosi dan keputusan", "Imbal hasil riil", "Perlindungan konsumen"]
+    },
+    aset: {
+      "jenis-aset": ["Saham", "Obligasi", "Likuiditas", "Emas", "Reksa dana", "Deposito", "Aset produktif", "Risiko kredit", "Biaya dan kepemilikan", "Likuiditas dan Dana Darurat"]
+    },
+    risiko: {
+      "kelola-risiko": ["Dana darurat", "Utang", "Asuransi", "Risiko berlapis", "Penilaian risiko"],
+      "waspada-penipuan": ["Penipuan digital", "Tekanan penipuan", "Keamanan akun", "Verifikasi informasi", "Pemulihan insiden"]
+    },
+    pasar: {
+      "permintaan-penawaran": ["Permintaan dan penawaran", "Permintaan", "Persaingan", "Harga keseimbangan", "Nilai tambah", "Kebijakan harga"],
+      "pasar-keuangan": ["Informasi pasar", "Pasar keuangan", "Indikator ekonomi"]
+    },
+    "penghasilan-usaha": {
+      "sumber-penghasilan": ["Penghasilan bersih", "Keterampilan kerja"],
+      "uji-ide-usaha": ["Modal usaha", "Riset pelanggan", "Harga jual", "Arus kas", "Pelanggan", "Pencatatan", "Etika usaha", "Pajak dan kewajiban"]
+    },
+    strategi: {
+      "anggaran-praktis": ["Anggaran", "Dana dan pos anggaran", "Tujuan SMART", "Kebutuhan berkala", "Prioritas keuangan", "Evaluasi rutin"],
+      "keputusan-belanja": ["Belanja impulsif", "Perbandingan harga", "Utang konsumtif", "Pengeluaran kebocoran"]
+    }
+  };
+  const lessonByTopic = new Map();
+  Object.entries(lessonTopics).forEach(([chapterId, lessons]) => {
+    Object.entries(lessons).forEach(([lessonId, topics]) => {
+      topics.forEach(topic => lessonByTopic.set(`${chapterId}\u0000${topic}`, lessonId));
+    });
+  });
   const rows = [
     ["uang", "Nilai tukar", "mudah", "Di kantin, Dimas membayar Rp12.000 untuk makan siang. Fungsi uang yang digunakan langsung adalah ...", ["Alat tukar", "Satuan hitung", "Penyimpan nilai", "Alat pembayaran yang ditangguhkan"], 0, "Uang diterima penjual sebagai imbalan barang sehingga berfungsi sebagai alat tukar.", "Membayar barang bukan fungsi satuan hitung, meski harga juga dinyatakan dalam rupiah.", "Dimas menyerahkan uang kepada penjaga kantin untuk menerima nasi dan lauk."],
     ["uang", "Satuan Hitung", "mudah", "Harga buku Rp18.000 dan pulpen Rp5.000. Fungsi uang yang memudahkan kita membandingkan kedua harga itu adalah ...", ["Alat tukar", "Satuan hitung", "Penyimpan nilai", "Standar pembayaran masa depan"], 1, "Rupiah menjadi satuan yang sama untuk menyatakan dan membandingkan harga.", "Uang tidak menjamin harga barang tetap dari waktu ke waktu.", "Siswa dapat membandingkan harga alat tulis di koperasi sekolah."],
     ["uang", "Penyimpan nilai", "menengah", "Sari menyimpan sebagian uang sakunya untuk membeli tas bulan depan. Ini menunjukkan fungsi uang sebagai ...", ["Alat tukar saja", "Satuan hitung saja", "Penyimpan nilai", "Barang konsumsi"], 2, "Uang disimpan agar dapat digunakan untuk tujuan di kemudian hari.", "Menyimpan uang tidak membuat daya belinya pasti tetap, karena harga bisa berubah.", "Sari menyisihkan uang setiap minggu untuk membeli tas sekolah."],
     ["uang", "Barter", "menengah", "Mengapa uang memudahkan pertukaran dibanding barter langsung?", ["Uang menghilangkan seluruh perubahan harga", "Uang memastikan persediaan barang selalu cukup", "Uang membuat nilai setiap barang sama", "Pembeli tidak harus menemukan penjual yang menginginkan barang tukarnya"], 3, "Dalam barter, kedua pihak perlu saling menginginkan barang yang ditukar; uang mengurangi hambatan itu.", "Uang memudahkan pertukaran tanpa harus mencocokkan keinginan kedua pihak, tetapi tidak menstabilkan harga atau pasokan.", "Petani dapat menjual hasil panen dengan rupiah lalu membeli kebutuhan lain."],
-    ["uang", "Kebutuhan dan keinginan", "mudah", "Nia memiliki uang terbatas untuk ongkos pulang dan stiker koleksi. Prioritas yang paling masuk akal adalah ...", ["Menyisihkan ongkos pulang terlebih dahulu", "Membeli stiker lalu berharap ada ongkos tambahan", "Menggunakan seluruh uang untuk satu keinginan lain", "Membeli stiker dengan cicilan tanpa membandingkan biaya"], 0, "Ongkos pulang adalah kebutuhan perjalanan yang perlu dipastikan sebelum membeli keinginan.", "Keinginan tidak salah, tetapi perlu menunggu sampai kebutuhan penting terpenuhi.", "Nia bisa membeli stiker lain kali, setelah mengecek anggaran."],
+    ["uang", "Kebutuhan dan keinginan", "mudah", "Ina memiliki uang terbatas untuk ongkos pulang dan stiker koleksi. Prioritas yang paling masuk akal adalah ...", ["Menyisihkan ongkos pulang terlebih dahulu", "Membeli stiker lalu berharap ada ongkos tambahan", "Menggunakan seluruh uang untuk satu keinginan lain", "Membeli stiker dengan cicilan tanpa membandingkan biaya"], 0, "Ongkos pulang adalah kebutuhan perjalanan yang perlu dipastikan sebelum membeli keinginan.", "Keinginan tidak salah, tetapi perlu menunggu sampai kebutuhan penting terpenuhi.", "Ina bisa membeli stiker lain kali, setelah mengecek anggaran."],
     ["uang", "Nilai nominal dan riil", "sulit", "Uang Rp20.000 tetap tercetak sama, tetapi harga jajanan naik. Pernyataan yang tepat adalah ...", ["Nilai nominal uang pasti berubah", "Daya beli nominal yang sama dapat berkurang", "Semua harga barang naik dengan besaran identik", "Uang tidak lagi dapat berfungsi sebagai alat tukar"], 1, "Nilai nominal adalah angka pada uang. Daya beli adalah barang yang bisa kamu peroleh, dan jumlahnya bisa berubah.", "Kenaikan harga satu barang tidak membuktikan semua harga naik sama besar.", "Uang Rp20.000 mungkin membeli lebih sedikit gorengan dibanding sebelumnya."],
     ["uang", "Pembayaran digital", "mudah", "Saat membayar QRIS di warung, fungsi uang yang paling langsung tetap ...", ["Menyimpan nilai untuk pembelian pada masa depan", "Menjadi satuan untuk membandingkan harga", "Memudahkan pertukaran nilai", "Menentukan jumlah barang yang diproduksi"], 2, "Pembayaran digital memindahkan nilai untuk membayar barang, sehingga fungsi alat tukar tetap berlaku.", "Bentuk digital tidak menghapus biaya, risiko salah kirim, atau pentingnya menjaga PIN.", "Pembeli memindai kode QR warung untuk membayar minuman."],
     ["uang", "Satuan Hitung", "menengah", "Beni mencatat harga setiap barang sebelum belanja. Fungsi uang yang membuat harga dapat dibandingkan adalah ...", ["Penyimpan nilai", "Alat tukar", "Alat pembayaran yang ditangguhkan", "Satuan hitung"], 3, "Harga dicatat dengan satuan rupiah yang sama sehingga mudah dibandingkan.", "Mencatat harga bukan berarti uang menjamin barang lebih murah.", "Beni membandingkan harga beras di dua toko dekat rumah."],
@@ -95,6 +134,7 @@
     id: "econova-" + row[0] + "-" + String(index + 1).padStart(2, "0"),
     chapter: row[0],
     topic: row[1],
+    lessonId: lessonByTopic.get(`${row[0]}\u0000${row[1]}`) || null,
     difficulty: row[2],
     question: row[3],
     options: row[4],

@@ -3,6 +3,8 @@
 
   const DATA = window.ECONOVA_DATA;
   const PATHS = window.ECONOVA_LEARNING_PATHS || { literacyChapters: [], curriculum: [] };
+  const PROGRESS_LOGIC = window.ECONOVA_PROGRESS_LOGIC;
+  const TOPIC_INSIGHTS = window.ECONOVA_TOPIC_INSIGHTS;
   const QUESTION_BANK = window.ECONOVA_QUESTION_BANK || DATA.questions.map((question, index) => ({
     ...question, chapter: DATA.chapters[index % DATA.chapters.length].id, topic: "Dasar", difficulty: "mudah",
     misconception: "Pertimbangkan kembali konsep pada materi terkait.", example: "Hubungkan konsep ini dengan keputusan keuangan sehari-hari."
@@ -243,6 +245,7 @@
   function progressFor(id) {
     const stored = readStore(PROGRESS_PREFIX + id, null);
     if (!stored || typeof stored !== "object" || Array.isArray(stored)) return emptyProgress();
+    const lessons = allLessons();
     const reviewQuestions = {};
     if (stored.reviewQuestions && typeof stored.reviewQuestions === "object" && !Array.isArray(stored.reviewQuestions)) {
       Object.entries(stored.reviewQuestions).forEach(([questionId, record]) => {
@@ -254,15 +257,15 @@
     const reviewLessons = {};
     if (stored.reviewLessons && typeof stored.reviewLessons === "object" && !Array.isArray(stored.reviewLessons)) {
       Object.entries(stored.reviewLessons).forEach(([lessonId, record]) => {
-        if (allLessons().some(lesson => lesson.id === lessonId) && record && Number.isFinite(record.count) && record.count > 0 && typeof record.lastDate === "string" && Number.isFinite(Date.parse(record.lastDate))) {
+        if (lessons.some(lesson => lesson.id === lessonId) && record && Number.isFinite(record.count) && record.count > 0 && typeof record.lastDate === "string" && Number.isFinite(Date.parse(record.lastDate))) {
           reviewLessons[lessonId] = { count: Math.floor(record.count), lastDate: record.lastDate };
         }
       });
     }
     return {
       schemaVersion: 2,
-      completed: Array.isArray(stored.completed) ? [...new Set(stored.completed.filter(value => typeof value === "string" && allLessons().some(lesson => lesson.id === value)))] : [],
-      practiced: Array.isArray(stored.practiced) ? [...new Set(stored.practiced.filter(value => typeof value === "string" && allLessons().some(lesson => lesson.id === value)))] : [],
+      completed: PROGRESS_LOGIC.uniqueKnownLessonIds(stored.completed, lessons),
+      practiced: PROGRESS_LOGIC.uniqueKnownLessonIds(stored.practiced, lessons),
       xp: Number.isFinite(stored.xp) && stored.xp >= 0 ? stored.xp : 0,
       xpHistory: Array.isArray(stored.xpHistory) ? stored.xpHistory.filter(item =>
         item && Number.isFinite(item.xp) && item.xp >= 0 &&
@@ -294,11 +297,7 @@
         typeof event.detail === "string" && typeof event.day === "string" && typeof event.week === "string" &&
         typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
       ).slice(-500) : [],
-      quizTopicResults: Array.isArray(stored.quizTopicResults) ? stored.quizTopicResults.filter(item =>
-        item && typeof item.chapter === "string" && typeof item.topic === "string" &&
-        Number.isInteger(item.correct) && item.correct >= 0 && Number.isInteger(item.total) && item.total > 0 &&
-        item.correct <= item.total && typeof item.date === "string" && Number.isFinite(Date.parse(item.date))
-      ).slice(-200) : [],
+      quizTopicResults: TOPIC_INSIGHTS.normalizeResults(stored.quizTopicResults, QUESTION_BANK),
       achievements: Array.isArray(stored.achievements) ? stored.achievements.filter(value => typeof value === "string") : []
     };
   }
@@ -556,11 +555,7 @@
     return allLessons().find(lesson => !progress.completed.includes(lesson.id)) || null;
   }
   function learningStatus(lesson, progress) {
-    if (progress.completed.includes(lesson.id)) return { className: "is-done", label: "Selesai" };
-    if (progress.practiced.includes(lesson.id) || progress.reviewLessons[lesson.id]) {
-      return { className: "is-in-progress", label: "Sedang dipelajari" };
-    }
-    return { className: "is-not-started", label: "Belum dimulai" };
+    return PROGRESS_LOGIC.lessonStatus(lesson.id, progress);
   }
   function recommendedLesson(lessons, progress) {
     return lessons.find(lesson => !progress.completed.includes(lesson.id) &&
@@ -568,7 +563,7 @@
       lessons.find(lesson => !progress.completed.includes(lesson.id)) || null;
   }
   function progressPercent(progress) {
-    return Math.round((progress.completed.length / allLessons().length) * 100);
+    return PROGRESS_LOGIC.percentComplete(allLessons(), progress);
   }
   function brand(href = "#/home") {
     return `<a class="brand" href="${href}" aria-label="ECONOVA, beranda"><img class="brand-logo" src="assets/images/econova-mark.png" alt=""><span class="brand-wording"><span>ECONOVA</span><small>FINANCIAL LITERACY</small></span></a>`;
@@ -670,8 +665,8 @@
           <div class="surface login-card">
             <div class="login-intro"><span class="eyebrow">MULAI DARI SINI</span><h2 id="login-heading">Belajar keuangan, mulai dari kehidupanmu.</h2><p class="muted">Pilih Siswa untuk menyimpan progres, atau buka tampilan Admin demo.</p></div>
             <div class="tab-list" role="tablist" aria-label="Jenis akun">
-              <button class="tab-button" role="tab" id="tab-student" aria-controls="panel-student" aria-selected="${currentStudentTab}">Siswa</button>
-              <button class="tab-button" role="tab" id="tab-admin" aria-controls="panel-admin" aria-selected="${!currentStudentTab}">Admin demo</button>
+              <button class="tab-button" role="tab" id="tab-student" aria-controls="panel-student" aria-selected="${currentStudentTab}" tabindex="${currentStudentTab ? "0" : "-1"}">Siswa</button>
+              <button class="tab-button" role="tab" id="tab-admin" aria-controls="panel-admin" aria-selected="${!currentStudentTab}" tabindex="${currentStudentTab ? "-1" : "0"}">Admin demo</button>
             </div>
             <section id="panel-student" role="tabpanel" aria-labelledby="tab-student" ${currentStudentTab ? "" : "hidden"}>
               <form id="student-form" novalidate>
@@ -702,6 +697,7 @@
     const level = levelInfo(progress.xp);
     const latestScore = progress.quizScores[progress.quizScores.length - 1];
     const latestActivity = progress.activities[progress.activities.length - 1];
+    const streak = currentStreak(progress);
     const isNew = progress.completed.length === 0 && progress.quizScores.length === 0 && !latestActivity;
     const achievements = ACHIEVEMENTS.map(item => ({ item, unlocked: item.check(progress) }));
     const unlockedCount = achievements.filter(item => item.unlocked).length;
@@ -709,20 +705,16 @@
     const lessonTotal = lessons.length;
     const chapterTotal = new Set(lessons.map(lesson => `${lesson.track || lesson.chapter.track || "default"}:${lesson.chapter.id}`)).size;
     const questionTotal = QUESTION_BANK.length;
-    const overallProgress = lessonTotal ? Math.round(progress.completed.length / lessonTotal * 100) : 0;
+    const overallProgress = progressPercent(progress);
     const recommendation = next && lastStudied && next.id === lastStudied.id
       ? lessons.find(lesson => lesson.id !== lastStudied.id && !progress.completed.includes(lesson.id)) || next
       : next;
     const recommendationStatus = recommendation ? learningStatus(recommendation, progress) : null;
     const lastStudiedStatus = lastStudied ? learningStatus(lastStudied, progress) : null;
     const recommendationChapterLessons = recommendation ? chapterLessons(recommendation.chapter) : [];
-    const recommendationChapterProgress = recommendationChapterLessons.length
-      ? Math.round(recommendationChapterLessons.filter(lesson => progress.completed.includes(lesson.id)).length / recommendationChapterLessons.length * 100)
-      : 0;
+    const recommendationChapterProgress = PROGRESS_LOGIC.percentComplete(recommendationChapterLessons, progress);
     const lastChapterLessons = lastStudied ? chapterLessons(lastStudied.chapter) : [];
-    const lastChapterProgress = lastChapterLessons.length
-      ? Math.round(lastChapterLessons.filter(lesson => progress.completed.includes(lesson.id)).length / lastChapterLessons.length * 100)
-      : 0;
+    const lastChapterProgress = PROGRESS_LOGIC.percentComplete(lastChapterLessons, progress);
     const topicResults = topicRanking(progress);
     const weakTopic = topicResults.weaknesses[0];
     const hasTopicResults = topicResults.strengths.length > 0 || topicResults.weaknesses.length > 0;
@@ -768,38 +760,56 @@
     return shell(`<div class="page-wrap dashboard-page">
       <section class="welcome-panel surface dashboard-hero" aria-labelledby="dashboard-title">
         <div class="welcome-copy">
+          <span class="dashboard-hero-kicker">BOLD FINANCIAL LEARNING</span>
           <p class="dashboard-greeting">Halo, ${escapeHtml(user.name)}!</p>
           <h1 id="dashboard-title">Kenali Uang.<br>Kelola <span class="dashboard-title-highlight">Masa Depan.</span></h1>
           <p class="hero-description">${isNew
-            ? "Tingkatkan literasi finansialmu lewat materi, kuis, dan simulasi interaktif."
+            ? "Mulai dari memahami uang dan bangun kebiasaan finansial yang lebih baik."
             : next
-              ? "Lanjutkan belajar lewat materi dan latihan yang dekat dengan keputusan keuangan sehari-hari."
-              : "Materi utama sudah selesai. Perkuat topik pilihanmu atau jelajahi jalur belajar berikutnya."}
-            ${!isNew && latestActivity ? `<span class="hero-activity"><span class="hero-activity-label">Aktivitas terakhir</span><strong>${escapeHtml(latestActivity.text)}</strong><time datetime="${escapeHtml(latestActivity.date)}">${new Date(latestActivity.date).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</time></span>` : ""}
+              ? "Lanjutkan perjalanan belajarmu dan bangun kebiasaan finansial yang lebih baik."
+              : "Materi utama sudah selesai. Perkuat pemahaman atau jelajahi jalur belajar berikutnya."}
           </p>
+          <div class="hero-activity ${latestActivity ? "" : "is-empty"}" ${latestActivity ? 'aria-label="Aktivitas terakhir"' : 'role="status"'}>
+            <span class="hero-activity-mark" aria-hidden="true">${latestActivity ? "↗" : "•"}</span>
+            <span class="hero-activity-copy"><span class="hero-activity-label">${latestActivity ? "AKTIVITAS TERAKHIR" : "PERJALANAN BELAJAR"}</span><strong>${latestActivity ? escapeHtml(latestActivity.text) : "Aktivitasmu akan tercatat di sini setelah mulai belajar."}</strong></span>
+            ${latestActivity ? `<time datetime="${escapeHtml(latestActivity.date)}">${new Date(latestActivity.date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</time>` : ""}
+          </div>
           <a class="button button-primary hero-cta" href="${next ? `#/lesson/${next.id}` : "#/learn"}">Lanjut Belajar <span aria-hidden="true">→</span></a>
         </div>
         <div class="dashboard-hero-aside">
-          <div class="dashboard-progress" aria-label="Ringkasan progres belajar">
-            <div class="dashboard-progress-main">
-              <div class="dashboard-overall-meta"><strong class="dashboard-progress-percent">${overallProgress}<small>%</small></strong><span>Progres Belajar</span></div>
-              <div class="lesson-progress dashboard-overall-track" role="progressbar" aria-label="Progres materi selesai" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overallProgress}"><span style="width:${overallProgress}%"></span></div>
+          <section class="dashboard-progress" aria-label="Ringkasan progres belajar">
+            <div class="dashboard-progress-heading">
+              <span class="eyebrow">PROGRES BELAJARMU</span>
+              <span class="dashboard-streak"><span aria-hidden="true">↗</span><strong>${streak}</strong><small>hari streak</small></span>
             </div>
+            <div class="dashboard-progress-main">
+              <div class="dashboard-progress-ring" role="progressbar" aria-label="Progres materi selesai" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overallProgress}" aria-valuetext="${overallProgress}% (${progress.completed.length} dari ${lessonTotal} materi selesai)" style="--progress-value:${overallProgress}%"><strong>${overallProgress}<small>%</small></strong></div>
+              <div class="dashboard-progress-overview">
+                <strong>${progress.completed.length}<small> / ${lessonTotal}</small></strong>
+                <span>Materi selesai</span>
+                <div class="dashboard-progress-level"><span>Level ${level.level} · ${escapeHtml(level.title)}</span><strong>${progress.xp.toLocaleString("id-ID")} <small>XP</small></strong></div>
+              </div>
+            </div>
+            <div class="dashboard-progress-stats-heading">KONTEN TERSEDIA</div>
             <div class="dashboard-progress-stats">
               <div class="dashboard-progress-stat">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21zM4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6"/></svg>
-                <strong>${chapterTotal}</strong><span>Bab Tersedia</span>
+                <strong>${chapterTotal}</strong><span>Bab tersedia</span>
               </div>
               <div class="dashboard-progress-stat">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h8l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM14 3.5V8h4M9 12h6M9 16h6"/></svg>
-                <strong>${lessonTotal}</strong><span>Materi</span>
+                <strong>${lessonTotal}</strong><span>Materi tersedia</span>
               </div>
               <div class="dashboard-progress-stat">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h4M8 16h2M15 13l1.5 1.5L19 12"/></svg>
                 <strong>${questionTotal}</strong><span>Soal Kuis</span>
               </div>
             </div>
-          </div>
+            <div class="dashboard-progress-footer">
+              <span>${unlockedCount}/${achievements.length} pencapaian</span>
+              <a class="dashboard-progress-link" href="#/achievements">Lihat pencapaian <span aria-hidden="true">→</span></a>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -854,7 +864,7 @@
             <h3 class="dashboard-column-title">${escapeHtml(weakTopic.topic)}</h3>
             <p class="dashboard-column-description">${weakTopic.correct} dari ${weakTopic.total} jawaban benar · Skor ${weakTopic.percent}%</p>
             <div class="dashboard-mini-progress" role="progressbar" aria-label="Skor topik ${escapeHtml(weakTopic.topic)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${weakTopic.percent}"><span style="width:${weakTopic.percent}%"></span></div>
-            <a class="button button-secondary dashboard-lesson-cta" href="#/lesson/${lessonIdForChapter(weakTopic.chapter)}">Pelajari Lagi <span aria-hidden="true">→</span></a>
+            <a class="button button-secondary dashboard-lesson-cta" href="${topicLessonHref(weakTopic.chapter, weakTopic.topic)}">Pelajari Lagi <span aria-hidden="true">→</span></a>
           </div>` : `<div class="dashboard-empty-state">
             <strong>${hasTopicResults ? "Topik yang tercatat sudah cukup kuat." : "Belum ada data kuis yang cukup."}</strong>
             <span>${hasTopicResults ? "Terus berlatih untuk menjaga pemahamanmu." : "Hasil latihan akan membantu menemukan topik yang perlu diperkuat."}</span>
@@ -1058,7 +1068,7 @@
         <section class="surface content-section"><h2>Contoh sehari-hari</h2>${proseHtml(lesson.example)}</section>
         <section class="surface content-section takeaway"><h2>Ingat inti ini</h2><p>${escapeHtml(lesson.takeaway)}</p></section>
       </article>
-      <section class="surface practice-box" aria-labelledby="practice-title"><span class="eyebrow">Cek pemahaman</span><h2 id="practice-title">${escapeHtml(lesson.practice)}</h2><div class="practice-options">${lesson.options.map((option, i) => `<button class="choice" data-action="practice-choice" data-index="${i}" aria-pressed="false">${escapeHtml(option)}</button>`).join("")}</div><p class="answer-feedback" id="practice-feedback" aria-live="polite"></p><button class="button button-secondary" data-action="practice-check" data-id="${lesson.id}" data-answer="${lesson.answer}" data-explanation="${encodeURIComponent(lesson.explanation)}">Cek jawaban</button></section>
+      <section class="surface practice-box" aria-labelledby="practice-title"><span class="eyebrow">Cek pemahaman</span><h2 id="practice-title">${escapeHtml(lesson.practice)}</h2><div class="practice-options">${lesson.options.map((option, i) => `<button class="choice" data-action="practice-choice" data-index="${i}" aria-pressed="false">${escapeHtml(option)}</button>`).join("")}</div><p class="answer-feedback" id="practice-feedback" role="status" aria-live="polite"></p><button class="button button-secondary" data-action="practice-check" data-id="${lesson.id}" data-answer="${lesson.answer}" data-explanation="${encodeURIComponent(lesson.explanation)}">Cek jawaban</button></section>
       <p class="small muted" id="completion-requirement">${isDone ? "Materi ini sudah tercatat selesai." : hasPassedPractice ? "Latihan sudah benar. Kamu dapat menyelesaikan materi ini." : "Jawab latihan dengan benar untuk membuka penyelesaian materi."}</p>
       <div class="lesson-footer"><a class="button button-secondary" href="#/chapter/${lesson.chapter.id}">Daftar materi</a><button class="button ${isDone ? "button-secondary" : "button-primary"}" data-action="${isDone ? "show-completion" : "complete-lesson"}" data-id="${lesson.id}" ${!isDone && !hasPassedPractice ? "disabled aria-describedby=\"completion-requirement\"" : ""}>${isDone ? "Lihat ringkasan penyelesaian →" : "Tandai selesai →"}</button></div>
       <nav class="learning-sequence-nav" aria-label="Navigasi antar materi">
@@ -1197,8 +1207,8 @@
     const { strengths, weaknesses } = topicRanking(progress);
     const topicCards = (topics, withLink) => topics.length
       ? topics.map(item => withLink
-        ? `<a class="insight-topic insight-topic-link" href="#/lesson/${lessonIdForChapter(item.chapter)}"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}% · Ulangi materi →</span></a>`
-        : `<div class="insight-topic"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}%</span></div>`).join("")
+        ? `<a class="insight-topic insight-topic-link" href="${topicLessonHref(item.chapter, item.topic)}"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}% · ${escapeHtml(chapterTitle(item.chapter))} · Ulangi materi →</span></a>`
+        : `<div class="insight-topic"><strong>${escapeHtml(item.topic)}</strong><span>${item.correct}/${item.total} benar · ${item.percent}% · ${escapeHtml(chapterTitle(item.chapter))}</span></div>`).join("")
       : `<div class="empty-state">${progress.quizTopicResults.length ? "Belum ada topik yang cocok untuk ringkasan ini." : "Data topik belum cukup. Selesaikan kuis agar ringkasan bisa dibuat dari jawabanmu."}</div>`;
     const next = allLessons().find(lesson => !progress.completed.includes(lesson.id));
     const reviewItems = Object.entries(progress.reviewQuestions).map(([id, record]) => {
@@ -1206,7 +1216,7 @@
       return question ? { question, record } : null;
     }).filter(Boolean).sort((a, b) => b.record.count - a.record.count).slice(0, 3);
     const recommendation = reviewItems.length
-      ? `<div class="insight-recommendations">${reviewItems.map(({ question }) => `<a class="review-lesson" href="#/lesson/${lessonIdForChapter(question.chapter)}">${escapeHtml(question.topic)} · ${escapeHtml(chapterTitle(question.chapter))}<span>Ulangi materi →</span></a>`).join("")}</div>`
+      ? `<div class="insight-recommendations">${reviewItems.map(({ question }) => `<a class="review-lesson" href="${topicLessonHref(question.chapter, question.topic)}">${escapeHtml(question.topic)} · ${escapeHtml(chapterTitle(question.chapter))}<span>Ulangi materi →</span></a>`).join("")}</div>`
       : next ? `<div class="surface insight-recommendation"><span class="eyebrow">MATERI BERIKUTNYA</span><h2>${escapeHtml(next.title)}</h2><p>${escapeHtml(next.chapter.title)} · ${escapeHtml(next.opener)}</p><a class="button button-primary" href="#/lesson/${next.id}">Lanjutkan belajar →</a></div>`
         : `<div class="empty-state">Semua materi sudah selesai. Kamu bisa mengulang materi atau menguji pemahaman lewat kuis.</div>`;
     const latestScores = progress.quizScores.slice().reverse().slice(0, 5);
@@ -1352,7 +1362,7 @@
   }
   function scenarioHtml(index, choiceIndex) {
     const scenario = DATA.scenarios[index];
-    return `<span class="scenario-step">SKENARIO ${Number(index) + 1} DARI ${DATA.scenarios.length}</span><p style="margin:10px 0 17px">${escapeHtml(scenario.text)}</p><div class="stack">${scenario.choices.map((choice, i) => `<button class="choice scenario-choice ${choiceIndex === i ? "selected" : ""}" data-action="scenario-choice" data-index="${i}">${escapeHtml(choice.label)}</button>`).join("")}</div><div class="result-box ${choiceIndex === null ? "" : "visible"}" aria-live="polite">${choiceIndex === null ? "" : `<strong>${scenario.choices[choiceIndex].tone === "good" ? "Pertimbangan yang lebih aman" : "Pertimbangkan risikonya"}</strong>${escapeHtml(scenario.choices[choiceIndex].result)}`}</div>`;
+    return `<span class="scenario-step">SKENARIO ${Number(index) + 1} DARI ${DATA.scenarios.length}</span><p style="margin:10px 0 17px">${escapeHtml(scenario.text)}</p><div class="stack">${scenario.choices.map((choice, i) => `<button class="choice scenario-choice ${choiceIndex === i ? "selected" : ""}" data-action="scenario-choice" data-index="${i}" aria-pressed="${choiceIndex === i}">${escapeHtml(choice.label)}</button>`).join("")}</div><div class="result-box ${choiceIndex === null ? "" : "visible"}" aria-live="polite">${choiceIndex === null ? "" : `<strong>${scenario.choices[choiceIndex].tone === "good" ? "Pertimbangan yang lebih aman" : "Pertimbangkan risikonya"}</strong>${escapeHtml(scenario.choices[choiceIndex].result)}`}</div>`;
   }
   function startQuiz() {
     const form = document.getElementById("quiz-settings");
@@ -1495,7 +1505,8 @@
       return `<button class="choice arena-choice ${isAnswer ? "correct" : ""} ${isWrongPick ? "incorrect" : ""}" data-action="quiz-choice" data-index="${i}" aria-pressed="${quizState.selected === i}" ${quizState.checked ? "disabled" : ""}><span class="arena-choice-key" aria-hidden="true">${letters[i] || i + 1}</span><span class="arena-choice-text">${escapeHtml(option)}</span>${stateLabel ? `<span class="arena-choice-state">${stateLabel}</span>` : ""}</button>`;
     }).join("");
     const lastQuestion = quizState.index === quizState.questions.length - 1;
-    return shell(`<div class="page-wrap arena-page arena-play"><section class="surface quiz-panel arena-question"><div class="quiz-progress-row"><span>PERTANYAAN ${quizState.index + 1} DARI ${quizState.questions.length}</span><span>Benar: ${quizState.answers.filter(answer => answer.correct).length}</span></div><div class="lesson-progress" role="progressbar" aria-label="Progres kuis" aria-valuemin="0" aria-valuemax="${quizState.questions.length}" aria-valuenow="${quizState.index}"><span style="width:${Math.round((quizState.index / quizState.questions.length) * 100)}%"></span></div><p class="eyebrow arena-question-meta">${escapeHtml(chapterTitle(question.chapter))} · ${escapeHtml(question.topic)} · ${escapeHtml(question.difficulty)}</p><h1>${escapeHtml(question.question)}</h1><div class="quiz-options">${options}</div>${feedback}<div class="row arena-actions"><button class="button button-quiet" data-action="quiz-exit">Akhiri latihan</button>${quizState.checked ? `<button class="button button-primary" data-action="quiz-next">${lastQuestion ? "Lihat hasil" : "Pertanyaan berikutnya"} →</button>` : `<button class="button button-primary" data-action="quiz-check" ${quizState.selected === null ? "disabled" : ""}>Periksa jawaban</button>`}</div></section></div>`, "quiz");
+    const currentQuestion = quizState.index + 1;
+    return shell(`<div class="page-wrap arena-page arena-play"><section class="surface quiz-panel arena-question"><div class="quiz-progress-row"><span>PERTANYAAN ${currentQuestion} DARI ${quizState.questions.length}</span><span>Benar: ${quizState.answers.filter(answer => answer.correct).length}</span></div><div class="lesson-progress" role="progressbar" aria-label="Progres kuis" aria-valuemin="0" aria-valuemax="${quizState.questions.length}" aria-valuenow="${currentQuestion}"><span style="width:${Math.round((currentQuestion / quizState.questions.length) * 100)}%"></span></div><p class="eyebrow arena-question-meta">${escapeHtml(chapterTitle(question.chapter))} · ${escapeHtml(question.topic)} · ${escapeHtml(question.difficulty)}</p><h1>${escapeHtml(question.question)}</h1><div class="quiz-options">${options}</div>${feedback}<div class="row arena-actions"><button class="button button-quiet" data-action="quiz-exit">Akhiri latihan</button>${quizState.checked ? `<button class="button button-primary" data-action="quiz-next">${lastQuestion ? "Lihat hasil" : "Pertanyaan berikutnya"} →</button>` : `<button class="button button-primary" data-action="quiz-check" ${quizState.selected === null ? "disabled" : ""}>Periksa jawaban</button>`}</div></section></div>`, "quiz");
   }
   function quizResultView() {
     const score = quizState.answers.filter(answer => answer.correct).length;
@@ -1505,7 +1516,7 @@
     const next = firstUncompletedLesson(progress);
     const currentLevel = levelInfo(progress.xp);
     const wrong = quizState.answers.filter(answer => !answer.correct);
-    const reviewList = wrong.length ? `<div class="review-result-list">${wrong.map(item => `<article class="review-result"><strong>${escapeHtml(item.question.topic)}</strong><p>${escapeHtml(item.question.question)}</p><p class="small review-result-answers"><span><strong>Jawabanmu:</strong> ${escapeHtml(item.question.options[item.selected] ?? "Tidak dijawab")}</span><span><strong>Jawaban benar:</strong> ${escapeHtml(item.question.options[item.question.answer])}</span></p><p class="small muted">${escapeHtml(item.question.explanation)}</p><a class="text-link small" href="#/lesson/${lessonIdForChapter(item.question.chapter)}">Buka materi terkait →</a></article>`).join("")}</div>` : `<div class="empty-state">Tidak ada soal yang perlu diulang dari sesi ini. Bagus, tetap tinjau konsep saat dibutuhkan.</div>`;
+    const reviewList = wrong.length ? `<div class="review-result-list">${wrong.map(item => `<article class="review-result"><strong>${escapeHtml(item.question.topic)}</strong><p>${escapeHtml(item.question.question)}</p><p class="small review-result-answers"><span><strong>Jawabanmu:</strong> ${escapeHtml(item.question.options[item.selected] ?? "Tidak dijawab")}</span><span><strong>Jawaban benar:</strong> ${escapeHtml(item.question.options[item.question.answer])}</span></p><p class="small muted">${escapeHtml(item.question.explanation)}</p><a class="text-link small" href="${TOPIC_INSIGHTS.hrefForTopic(item.question.chapter, item.question.topic, QUESTION_BANK)}">Buka materi terkait →</a></article>`).join("")}</div>` : `<div class="empty-state">Tidak ada soal yang perlu diulang dari sesi ini. Bagus, tetap tinjau konsep saat dibutuhkan.</div>`;
     const nextAction = next
       ? `<a class="button button-primary" href="#/lesson/${next.id}">Lanjut belajar · ${escapeHtml(next.title)} →</a>`
       : `<a class="button button-primary" href="#/learn">Semua materi selesai · buka Pusat Belajar</a>`;
@@ -1513,20 +1524,7 @@
     return shell(`<div class="page-wrap arena-page arena-play"><section class="surface quiz-panel arena-result"><span class="eyebrow">Kuis selesai · ${escapeHtml(quizState.filters.mode === "mixed" ? "Campuran" : chapterTitle(quizState.filters.chapter))}</span><div class="arena-result-head"><div><h1 class="arena-result-title">${resultHeadline(percent)}</h1><p class="lead arena-result-lead">Kamu menjawab ${score} dari ${total} pertanyaan dengan benar.</p></div><div class="arena-score-card"><div class="result-score">${percent}%</div><span>Skor sesi</span></div></div><div class="result-details"><div><strong>${score}/${total}</strong><span class="small muted">Nilai kuis</span></div><div><strong>${wrong.length}</strong><span class="small muted">Soal untuk ditinjau</span></div><div><strong>+${quizState.xpEarned}</strong><span class="small muted">XP diperoleh</span></div></div><section class="level-panel surface-soft quiz-level-summary" aria-label="Progres level"><div class="split"><div><span class="eyebrow">Level ${currentLevel.level} · ${escapeHtml(currentLevel.title)}</span><p class="muted small arena-level-meta">${progress.xp} XP · ${currentLevel.remaining} XP menuju level berikutnya</p></div><strong class="level-number">${currentLevel.level}</strong></div><div class="lesson-progress" role="progressbar" aria-label="Progres level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${currentLevel.progress}"><span style="width:${currentLevel.progress}%"></span></div><div class="level-foot"><span>${currentLevel.progress}% menuju level berikutnya</span><span>${progress.completed.length}/${allLessons().length} materi selesai</span></div></section>${quizState.levelUp ? `<p class="completion-unlock" role="status">Level ${quizState.levelUp} terbuka · ${escapeHtml(levelInfo(progress.xp).title)}</p>` : ""}${newAchievements.length ? `<div class="completion-achievements"><span class="eyebrow">PENCAPAIAN BARU</span><div>${newAchievements.map(item => `<span class="achievement-chip">${item.icon} ${escapeHtml(item.name)}</span>`).join("")}</div></div>` : ""}<p class="muted">${percent >= 80 ? "Pemahamanmu terlihat kuat pada latihan ini. Penerapan konsep tetap bergantung pada situasi nyata." : "Satu sesi belum menggambarkan seluruh pemahamanmu. Gunakan pembahasan untuk memperkuat bagian tertentu."}</p>${!next ? `<div class="notice completion-finished" role="status">Seluruh materi yang tersedia telah ditandai selesai. Kamu dapat mengulang materi atau memilih jalur lain.</div>` : ""}<div class="section-heading arena-review-heading"><div><span class="eyebrow">Penguatan pemahaman</span><h2>Soal yang bisa ditinjau</h2></div></div>${reviewList}<div class="row arena-actions arena-result-actions">${nextAction}<button class="button button-secondary" data-action="quiz-reset">Atur latihan baru</button><a class="button button-quiet" href="#/review">Buka materi ulangan</a><a class="button button-quiet" href="#/progress">Lihat progres</a></div></section></div>`, "quiz");
   }
   function topicRanking(progress) {
-    const stats = new Map();
-    (progress.quizTopicResults || []).forEach(item => {
-      const current = stats.get(item.topic) || { correct: 0, total: 0, chapter: item.chapter };
-      current.correct += item.correct;
-      current.total += item.total;
-      stats.set(item.topic, current);
-    });
-    const ranked = [...stats.entries()]
-      .map(([topic, score]) => ({ topic, ...score, percent: Math.round(score.correct / score.total * 100) }))
-      .sort((a, b) => a.percent - b.percent);
-    return {
-      strengths: ranked.filter(topic => topic.percent >= 70).sort((a, b) => b.percent - a.percent).slice(0, 3),
-      weaknesses: ranked.filter(topic => topic.percent < 70).slice(0, 3)
-    };
+    return TOPIC_INSIGHTS.rank(progress.quizTopicResults, QUESTION_BANK);
   }
   function proseHtml(text, withLead) {
     const parts = String(text).split(/([.!?])\s+(?=[A-Z0-9])/);
@@ -1546,9 +1544,8 @@
     const chapter = DATA.chapters.find(item => item.id === id);
     return chapter ? chapter.title : "Latihan campuran";
   }
-  function lessonIdForChapter(id) {
-    const chapter = DATA.chapters.find(item => item.id === id);
-    return chapter ? chapter.lessons[0].id : allLessons()[0].id;
+  function topicLessonHref(chapter, topic) {
+    return TOPIC_INSIGHTS.hrefForTopic(chapter, topic, QUESTION_BANK);
   }
   function xpHistoryChart(progress) {
     const history = progress.xpHistory.slice(-14);
@@ -1589,10 +1586,16 @@
     const user = profile();
     const progress = progressFor(user.id);
     const level = levelInfo(progress.xp);
-    const chapterList = DATA.chapters.map(chapter => {
-      const done = chapter.lessons.filter(lesson => progress.completed.includes(lesson.id)).length;
-      const percent = Math.round(done / chapter.lessons.length * 100);
-      return `<div class="surface progress-chapter"><span><strong>${escapeHtml(chapter.title)}</strong><span class="small muted" style="display:block">${done}/${chapter.lessons.length} materi</span></span><span class="small muted">${percent}%</span><div class="lesson-progress"><span style="width:${percent}%"></span></div></div>`;
+    const chapterGroups = new Map();
+    allLessons().forEach(lesson => {
+      const key = `${lesson.track}:${lesson.chapter.id}`;
+      if (!chapterGroups.has(key)) chapterGroups.set(key, { chapter: lesson.chapter, lessons: [] });
+      chapterGroups.get(key).lessons.push(lesson);
+    });
+    const chapterList = [...chapterGroups.values()].map(({ chapter, lessons }) => {
+      const done = lessons.filter(lesson => progress.completed.includes(lesson.id)).length;
+      const percent = lessons.length ? Math.round(done / lessons.length * 100) : 0;
+      return `<a class="surface progress-chapter" href="#/chapter/${escapeHtml(chapter.id)}" aria-label="${escapeHtml(chapter.title)}: ${done} dari ${lessons.length} materi selesai, ${percent}%"><span><strong>${escapeHtml(chapter.title)}</strong><span class="small muted" style="display:block">${done}/${lessons.length} materi</span></span><span class="small muted">${percent}%</span><div class="lesson-progress" role="progressbar" aria-label="Progres ${escapeHtml(chapter.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div></a>`;
     }).join("");
     const scores = progress.quizScores.length ? `<div class="score-list">${progress.quizScores.slice().reverse().slice(0, 5).map(item => `<div class="score-row"><span>${new Date(item.date).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</span><strong>${item.correct}/${item.total} · ${item.percent}%</strong></div>`).join("")}</div>` : `<div class="empty-state">Belum ada kuis yang diselesaikan. Coba kuis pertamamu kapan saja.</div>`;
     return shell(`<div class="page-wrap report-page report-progress">
@@ -1640,7 +1643,7 @@
       return question ? { question, record: progress.reviewQuestions[id] } : null;
     }).filter(Boolean);
     const unfinished = allLessons().filter(lesson => !progress.completed.includes(lesson.id));
-    const questionCards = wrongQuestions.map(({ question, record }) => `<article class="review-result surface"><span class="eyebrow">${escapeHtml(chapterTitle(question.chapter))} · ${escapeHtml(question.topic)}</span><h2>${escapeHtml(question.question)}</h2><p class="small muted">Pernah ditinjau ${record.count} kali · terakhir ${new Date(record.lastDate).toLocaleDateString("id-ID")}</p><button class="button button-quiet" data-action="review-explanation" data-target="review-explanation-${question.id}" aria-expanded="false">Lihat pembahasan</button><div class="review-explanation" id="review-explanation-${question.id}" hidden><p>${escapeHtml(question.explanation)}</p><p class="small muted">${escapeHtml(question.misconception)} ${escapeHtml(question.example)}</p></div><div class="row" style="margin-top:12px"><button class="button button-secondary" data-action="review-question" data-id="${question.id}">Coba soal ini lagi</button><a class="text-link small" href="#/lesson/${lessonIdForChapter(question.chapter)}">Buka materi terkait →</a></div></article>`).join("");
+    const questionCards = wrongQuestions.map(({ question, record }) => `<article class="review-result surface"><span class="eyebrow">${escapeHtml(chapterTitle(question.chapter))} · ${escapeHtml(question.topic)}</span><h2>${escapeHtml(question.question)}</h2><p class="small muted">Pernah ditinjau ${record.count} kali · terakhir ${new Date(record.lastDate).toLocaleDateString("id-ID")}</p><button class="button button-quiet" data-action="review-explanation" data-target="review-explanation-${question.id}" aria-expanded="false">Lihat pembahasan</button><div class="review-explanation" id="review-explanation-${question.id}" hidden><p>${escapeHtml(question.explanation)}</p><p class="small muted">${escapeHtml(question.misconception)} ${escapeHtml(question.example)}</p></div><div class="row" style="margin-top:12px"><button class="button button-secondary" data-action="review-question" data-id="${question.id}">Coba soal ini lagi</button><a class="text-link small" href="${topicLessonHref(question.chapter, question.topic)}">Buka materi terkait →</a></div></article>`).join("");
     const lessonReviewCards = wrongLessonIds.map(id => {
       const lesson = allLessons().find(item => item.id === id);
       const record = progress.reviewLessons[id];
@@ -1920,9 +1923,11 @@
       playAudioCue(correct ? "correct" : "incorrect");
       let explanation = "";
       try { explanation = decodeURIComponent(button.dataset.explanation); } catch (error) { explanation = "Periksa kembali konsep utama materi ini."; }
-      selected.classList.add(correct ? "correct" : "incorrect");
-      feedback.textContent = (correct ? "Benar. " : "Belum tepat. ") + explanation;
       const lessonId = route().slice(7);
+      selected.classList.add(correct ? "correct" : "incorrect");
+      const lesson = allLessons().find(item => item.id === lessonId);
+      const correctAnswer = lesson && lesson.options[lesson.answer];
+      feedback.textContent = (correct ? "Benar. " : `Belum tepat. Jawaban yang tepat: ${correctAnswer || "lihat pembahasan materi"}. `) + explanation;
       const progress = progressFor(profile().id);
       progress.reviewLessons = progress.reviewLessons || {};
       if (correct) {
@@ -1938,7 +1943,8 @@
         delete progress.reviewLessons[lessonId];
         if (firstPractice || wasReview) {
           recordStudyDay(progress);
-          recordActivity(progress, "Latihan materi · " + lessonId);
+          const lesson = allLessons().find(item => item.id === lessonId);
+          recordActivity(progress, "Latihan materi · " + (lesson ? lesson.title : lessonId));
           saveProgress(progress);
         }
         if (earned && levelInfo(progress.xp).level > beforeLevel) showLevelUp(levelInfo(progress.xp));
@@ -2013,7 +2019,8 @@
       recordMissionEvent(progress, "lesson", lessonId, `lesson:${lessonId}`);
       progress.lastLesson = lessonId;
       recordStudyDay(progress);
-      recordActivity(progress, "Menyelesaikan materi · " + lessonId);
+      const lesson = allLessons().find(item => item.id === lessonId);
+      recordActivity(progress, "Menyelesaikan materi · " + (lesson ? lesson.title : lessonId));
       const missionRewards = grantCompletedMissions(progress);
       const unlockedAchievements = ACHIEVEMENTS.filter(item => item.check(progress) && !previousAchievements.has(item.id)).map(item => item.id);
       const nextLevel = levelInfo(progress.xp).level;
@@ -2132,6 +2139,23 @@
         }
       }
     }
+  });
+
+  ROOT.addEventListener("keydown", function (event) {
+    const activeTab = event.target.closest(".tab-list [role='tab']");
+    if (!activeTab) return;
+    const tabs = Array.from(ROOT.querySelectorAll(".tab-list [role='tab']"));
+    const currentIndex = tabs.indexOf(activeTab);
+    let nextIndex = null;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    currentStudentTab = tabs[nextIndex].id === "tab-student";
+    render();
+    document.getElementById(tabs[nextIndex].id).focus();
   });
 
   ROOT.addEventListener("click", function (event) {

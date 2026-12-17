@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECONOVA progress and topic tests</title>
+</head>
+<body>
+  <h1>ECONOVA progress and topic tests</h1>
+  <pre id="results" aria-live="polite"></pre>
+  <script src="../assets/js/data.js"></script>
+  <script src="../assets/js/questions.js"></script>
+  <script src="../assets/js/progress-logic.js"></script>
+  <script src="../assets/js/topic-insights.js"></script>
+  <script>
+    const logic = window.ECONOVA_PROGRESS_LOGIC;
+    const topicInsights = window.ECONOVA_TOPIC_INSIGHTS;
+    const questionBank = window.ECONOVA_QUESTION_BANK;
+    const chapters = window.ECONOVA_DATA.chapters;
+    const lessons = [
+      { id: "kelola-risiko" },
+      { id: "waspada-penipuan" }
+    ];
+    const checks = [];
+    function test(name, assertion) {
+      try {
+        assertion();
+        checks.push(`PASS ${name}`);
+      } catch (error) {
+        checks.push(`FAIL ${name}: ${error.message}`);
+      }
+    }
+    function equal(actual, expected) {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+      }
+    }
+
+    test("empty progress is not started and is 0%", () => {
+      const progress = { completed: [], practiced: [], reviewLessons: {} };
+      equal(logic.lessonStatus("kelola-risiko", progress), { className: "is-not-started", label: "Belum dimulai" });
+      equal(logic.percentComplete(lessons, progress), 0);
+    });
+    test("a correct lesson practice is in progress, not complete", () => {
+      const progress = { completed: [], practiced: ["kelola-risiko"], reviewLessons: {} };
+      equal(logic.lessonStatus("kelola-risiko", progress), { className: "is-in-progress", label: "Sedang dipelajari" });
+      equal(logic.percentComplete(lessons, progress), 0);
+    });
+    test("an incorrect practice can be reviewed without increasing completion", () => {
+      const progress = { completed: [], practiced: [], reviewLessons: { "waspada-penipuan": { count: 1 } } };
+      equal(logic.lessonStatus("waspada-penipuan", progress), { className: "is-in-progress", label: "Sedang dipelajari" });
+      equal(logic.percentComplete(lessons, progress), 0);
+    });
+    test("quiz scores alone do not complete a lesson", () => {
+      const progress = { completed: [], practiced: [], reviewLessons: {}, quizScores: [{ percent: 100 }] };
+      equal(logic.lessonStatus("kelola-risiko", progress), { className: "is-not-started", label: "Belum dimulai" });
+      equal(logic.percentComplete(lessons, progress), 0);
+    });
+    test("one completed target lesson yields 50% for the chapter", () => {
+      const progress = { completed: ["kelola-risiko"], practiced: ["kelola-risiko"], reviewLessons: {} };
+      equal(logic.lessonStatus("kelola-risiko", progress), { className: "is-done", label: "Selesai" });
+      equal(logic.percentComplete(lessons, progress), 50);
+    });
+    test("repeat attempts and unknown IDs do not inflate progress", () => {
+      const progress = { completed: ["kelola-risiko", "kelola-risiko", "unknown"], practiced: [], reviewLessons: {}, quizScores: [{ percent: 0 }, { percent: 100 }] };
+      equal(logic.uniqueKnownLessonIds(progress.completed, lessons), ["kelola-risiko"]);
+      equal(logic.completedCount(lessons, progress), 1);
+      equal(logic.percentComplete(lessons, progress), 50);
+      equal(logic.lessonStatus("kelola-risiko", progress), { className: "is-done", label: "Selesai" });
+    });
+    test("completing both risk chapter lessons yields 100%", () => {
+      equal(logic.percentComplete(lessons, { completed: ["kelola-risiko", "waspada-penipuan"] }), 100);
+    });
+    test("an empty lesson set is 0%", () => {
+      equal(logic.percentComplete([], { completed: ["kelola-risiko"] }), 0);
+    });
+    test("topic lesson assignments stay within their chapter", () => {
+      const invalid = questionBank.filter(question => {
+        const chapter = chapters.find(item => item.id === question.chapter);
+        return question.lessonId && (!chapter || !chapter.lessons.some(lesson => lesson.id === question.lessonId));
+      });
+      equal(invalid.map(question => question.id), []);
+      const unassigned = [...new Set(questionBank.filter(question => !question.lessonId).map(question => `${question.chapter}\u0000${question.topic}`))];
+      equal(unassigned, ["pasar\u0000Biaya peluang"]);
+    });
+    test("same topic in different chapters keeps distinct lesson recommendations", () => {
+      equal(topicInsights.lessonIdForTopic("tabungan-inflasi", "Dana darurat", questionBank), "kebiasaan-menabung");
+      equal(topicInsights.lessonIdForTopic("risiko", "Dana darurat", questionBank), "kelola-risiko");
+      equal(topicInsights.hrefForTopic("tabungan-inflasi", "Dana darurat", questionBank), "#/lesson/kebiasaan-menabung");
+      equal(topicInsights.hrefForTopic("risiko", "Dana darurat", questionBank), "#/lesson/kelola-risiko");
+    });
+    test("topic recommendations target the matching lesson or chapter when no lesson covers it", () => {
+      equal(topicInsights.lessonIdForTopic("investasi", "Biaya investasi", questionBank), "risiko-hasil");
+      equal(topicInsights.lessonIdForTopic("penghasilan-usaha", "Modal usaha", questionBank), "uji-ide-usaha");
+      equal(topicInsights.hrefForTopic("pasar", "Biaya peluang", questionBank), "#/chapter/pasar");
+    });
+    test("weak and mastered topics with the same name are ranked separately", () => {
+      const ranking = topicInsights.rank([
+        { chapter: "tabungan-inflasi", topic: "Dana darurat", correct: 0, total: 1, date: "2026-12-17T00:00:00.000Z" },
+        { chapter: "risiko", topic: "Dana darurat", correct: 1, total: 1, date: "2026-12-17T00:00:00.000Z" }
+      ], questionBank);
+      equal(ranking.weaknesses.map(item => [item.chapter, item.topic, item.percent, item.lessonId]), [
+        ["tabungan-inflasi", "Dana darurat", 0, "kebiasaan-menabung"]
+      ]);
+      equal(ranking.strengths.map(item => [item.chapter, item.topic, item.percent, item.lessonId]), [
+        ["risiko", "Dana darurat", 100, "kelola-risiko"]
+      ]);
+    });
+    test("repeat attempts aggregate only within the same chapter and topic", () => {
+      const ranking = topicInsights.rank([
+        { chapter: "uang", topic: "Satuan Hitung", correct: 0, total: 1 },
+        { chapter: "uang", topic: "Satuan Hitung", correct: 1, total: 1 },
+        { chapter: "risiko", topic: "Dana darurat", correct: 1, total: 1 }
+      ], questionBank);
+      equal(ranking.weaknesses.map(item => [item.chapter, item.topic, item.correct, item.total, item.percent]), [
+        ["uang", "Satuan Hitung", 1, 2, 50]
+      ]);
+      equal(ranking.strengths.map(item => [item.chapter, item.topic]), [["risiko", "Dana darurat"]]);
+    });
+    test("legacy chapter-scoped results remain intact", () => {
+      const legacy = [{
+        chapter: "tabungan-inflasi",
+        topic: "Dana darurat",
+        correct: 1,
+        total: 2,
+        date: "2026-12-17T00:00:00.000Z"
+      }];
+      equal(topicInsights.normalizeResults(legacy, questionBank), legacy);
+    });
+    test("legacy topic-only records infer unique chapters without guessing ambiguous topics", () => {
+      const normalized = topicInsights.normalizeResults([
+        { topic: "Satuan Hitung", correct: 1, total: 2 },
+        { topic: "Dana darurat", correct: 0, total: 1 }
+      ], questionBank);
+      equal(normalized.map(item => [item.chapter, item.topic, item.correct, item.total]), [
+        ["uang", "Satuan Hitung", 1, 2],
+        [null, "Dana darurat", 0, 1]
+      ]);
+      equal(topicInsights.rank(normalized, questionBank).weaknesses.map(item => item.topic), ["Satuan Hitung"]);
+    });
+    test("unmapped legacy topic links to its chapter, never an arbitrary first lesson", () => {
+      equal(topicInsights.hrefForTopic("uang", "Topik lama", questionBank), "#/chapter/uang");
+      equal(topicInsights.hrefForTopic("unknown", "Topik lama", questionBank), "#/review");
+    });
+
+    const failed = checks.filter(line => line.startsWith("FAIL"));
+    document.getElementById("results").textContent = checks.join("\n");
+    document.body.dataset.testResult = failed.length ? "failed" : "passed";
+  </script>
+</body>
+</html>
